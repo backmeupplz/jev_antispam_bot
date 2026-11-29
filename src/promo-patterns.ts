@@ -866,6 +866,39 @@ function adultPromo(message: ModerationMessage, raw: string, text: string): bool
 const TME_POST = /(?:(?<![\p{L}\p{N}_.-])|(?<=www\.))(?:t|telegram)\.me\/[a-z0-9_]+\/\d+/giu;
 const JOIN = re("‹join›", "giu");
 
+// --- Explicit-album bait (#1093): "💦 INTIMATE ALBUM IS POSTED ⬇️⬇️⬇️ SNATCH HERE TO FEAST YOUR EYES IN SECONDS" behind a
+// hidden link or a button. It names no porn term: the album is intimate and posted (the verb right after the noun: "intimate
+// photos from the wedding are posted" is a wedding), and a teaser emoji or a call with an arrow sells it. Released or out
+// counts only after a lewd or private adjective ("her most intimate album is out now 💋" is music), and a grab call
+// never before your/yours. Leaked photos are as often a new phone: those need a teaser or a firm call (tap here, жми,
+// смотри тут). A private album is a client gallery unless a teaser sells it. A link, a hidden link or a URL button is the funnel.
+// Leaked photos are a product leak too ("GTA 6 leaked videos are uploaded, click here ⬇️"): without a teaser the leak must
+// open the text or a line, with a teaser too ("GTA 6 leaked videos are uploaded 😈 watch here"), and a leaked album or a
+// leak that is out or dropped is music ("Leaked album just dropped 😈 link below"), so a leak is photos or videos uploaded.
+// Russian «откровенное видео» is as often candid, so it counts only with a teaser; "explicit" is a music label.
+// ponytail: an adjacent intimate album with a call and an arrow and a link still matches a candid music post worded like
+// the ad ("intimate photos are posted, grab them here 👇"); the ad itself has that shape. So does a leak that opens the text
+// with a firm call ("Слитые фото выложили, смотрите здесь 👇", the ticket's own example of the ad).
+const LEAK_NOUN = "(?:photos?|pics?|pictures?|videos?|vids?|фотк\\p{L}*|фото|видео)›";
+const ALBUM_NOUN = `(?:albums?›|альбом\\p{L}*|${LEAK_NOUN})`;
+const album = (adjectives: string, verbs: string, noun = ALBUM_NOUN) =>
+  `‹(?:${adjectives})\\p{L}* ${noun}(?: (?:is|are|was|were|has been|have been|just|got|уже|только что)){0,2} (?:${verbs})`;
+const EXPLICIT = "intimate|slutty|naughty|интимн|пикантн", PRIVATE = "private|приватн";
+const UPLOADED = "posted›|uploaded›|(?:выложен|выложил|загружен|залит|залил|опубликован)\\p{L}*", RELEASED = "(?:dropped|released|out|live)›";
+const TEASED_ALBUM = any(album(`${EXPLICIT}|${PRIVATE}|откровенн`, UPLOADED), album(`slutty|naughty|${PRIVATE}`, RELEASED));
+const EXPLICIT_ALBUM = any(album(EXPLICIT, UPLOADED), album("slutty|naughty", RELEASED));
+const LEAKED_ALBUM = re(`^[ \\p{P}]*(?:${album("leaked|слит", UPLOADED, LEAK_NOUN)})`, "imu");
+const ALBUM_CALL = any("‹(?:snatch|feast your eyes|tap here|click here|жми(?:те)?›|смотри(?:те)? (?:тут|здесь)›|хватай|наслажда)");
+const ALBUM_GRAB = any("‹grab›(?! yours?›)|‹налетай");
+function albumBait(message: ModerationMessage, raw: string, text: string): boolean {
+  const call = !!raw.match(ARROWS) && ALBUM_CALL.test(text);
+  if (!(TEASER.test(raw) ? TEASED_ALBUM.test(text) || LEAKED_ALBUM.test(text) : LEAKED_ALBUM.test(text) && call
+    || EXPLICIT_ALBUM.test(text) && (call || !!raw.match(ARROWS) && ALBUM_GRAB.test(text)))) return false;
+  if (!message.embeddedLinks.length && !message.inlineButtons?.length && !LINK.test(text)) return false;
+  return !(ADULT_REPORT.test(text) || ADULT_RULE.test(text) || ADULT_TALK.test(text) || ADDRESS.test(text) || ADDRESSED.test(text)
+    || ADULT_JOKE.test(text) || LAUGHING.test(raw));
+}
+
 // --- Lonely-night bait (#625): "Так не хочется сегодня проводить ночь одной, поможешь мне с этим?😏 Смотри внимательнее пост",
 // a reply under an adult channel's post. It names nothing adult: the post above it, the profile or the avatar sells. It is a
 // short first-person wish not to spend the night or the evening alone, a teaser emoji or a plea for company, and a pointer to
@@ -3425,7 +3458,8 @@ export function promoPattern(message: ModerationMessage): PromoPattern | undefin
     return answersRequest(message, (source) => GIG.test(source) || SEEKER.test(source) || WORK_TOPIC.test(source)) ? undefined : "side_gig_offer";
   }
   if (cryptoTradeAsk(message, text)) return "crypto_trade_ask";
-  if (adultPromo(message, raw.replace(QUOTED, " "), text) || lonelyBait(raw.replace(QUOTED, " "), text)) return "adult_content_promo";
+  if (adultPromo(message, raw.replace(QUOTED, " "), text) || lonelyBait(raw.replace(QUOTED, " "), text)
+    || albumBait(message, raw.replace(QUOTED, " "), text)) return "adult_content_promo";
   if (bookCopyOffer(message, raw, text)) return "book_copy_offer";
   if (profitTestimonial(message, raw.replace(QUOTED, " "), text)) return "profit_testimonial";
   if (payoutTestimonial(message, raw.replace(QUOTED, " "), text)) return "payout_testimonial";

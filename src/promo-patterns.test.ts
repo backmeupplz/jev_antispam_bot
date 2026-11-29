@@ -33,6 +33,7 @@ import { vpnShillAds, vpnShillControls, vpnShillFollowUp, vpnShillFollowUps, vpn
   vpnShillReplyAds, vpnShillReplyControls, vpnShillReplyTopics, vpnShillUntiedReply, vpnShillProductControls, vpnShillProductSources,
   vpnShillNegatedControls, vpnShillNeededAds, vpnShillResiduals, vpnShillUnnamedAds } from "./fixtures/vpn-search-shill";
 import { searchCodeBaitAds, searchCodeBaitControls, searchCodeBaitIncident } from "./fixtures/search-code-bait";
+import { intimateAlbumAds, intimateAlbumControls, intimateAlbumIncident } from "./fixtures/intimate-album";
 import type { ModerationMessage } from "./spam";
 import { crewRecruitmentAds, crewRecruitmentControls, crewRecruitmentIncident } from "./fixtures/crew-recruitment";
 import { courierRecruitmentAds, courierRecruitmentAnswer, courierRecruitmentControls, courierRecruitmentIncident, courierRecruitmentRequest, courierRecruitmentReview2Ads, courierRecruitmentReview2Controls, courierRecruitmentReview3Ads, courierRecruitmentReview3Controls, courierRecruitmentReview4Ads, courierRecruitmentReview4Controls, courierRecruitmentReview5Controls, courierRecruitmentReview6Ads, courierRecruitmentReview6Controls, courierRecruitmentReview7Ads, courierRecruitmentReview7Controls, courierRecruitmentReview8Ads, courierRecruitmentReview8Controls, courierRecruitmentReview9Ads, courierRecruitmentReview9Controls, courierRecruitmentReviewAds, courierRecruitmentReviewControls } from "./fixtures/courier-recruitment";
@@ -967,4 +968,26 @@ test("#1028 matching stays fast on long adversarial input", () => {
     expect(fastest(() => promoPattern(plain(bounded)))).toBeLessThan(LINEAR_MS);
     expect(fastest(() => promoPattern(plain(bounded, memberReply(bounded))))).toBeLessThan(LINEAR_MS);
   }
+});
+
+// #1093: the prod shape is a forward from a user with a hidden link; the model scored it 0.75.
+const albumLinks: (Partial<ModerationMessage> & { invite?: boolean })[] = [{ embeddedLinks: ["https://album.example/open"] },
+  { embeddedLinks: ["https://album.example/open"], isForwarded: true },
+  { inlineButtons: [{ kind: "url", text: "👉 OPEN", url: "https://album.example/open" }] }, { isForwarded: true, invite: true }];
+const albumWith = (text: string, { invite, ...patch }: Partial<ModerationMessage> & { invite?: boolean }) =>
+  plain(invite ? `${text} t.me/+AbCdEf` : text, patch);
+test("#1093 the intimate-album bait matches behind a hidden link (forwarded or not), a URL button or an invite link", () => {
+  for (const text of intimateAlbumAds) {
+    for (const patch of albumLinks) expect([text, promoPattern(albumWith(text, patch))]).toEqual([text, "adult_content_promo"]);
+  }
+});
+
+test("#1093 the intimate-album bait needs a link: with nothing to open it stays with the model", () => {
+  expect(promoPattern(plain(intimateAlbumIncident))).toBeUndefined();
+  expect(promoPattern(plain(intimateAlbumIncident, { isForwarded: true }))).toBeUndefined();
+});
+
+test("#1093 everyday albums, food, phone leaks and reports never match, also with a hidden link or a URL button", () => {
+  expect(intimateAlbumControls.flatMap((text) => [{}, ...albumLinks].map((patch) => [text, promoPattern(albumWith(text, patch))]))
+    .filter(([, pattern]) => pattern)).toEqual([]);
 });
