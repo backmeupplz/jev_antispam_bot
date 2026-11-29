@@ -3455,3 +3455,71 @@ test("a refused delete looks up Jev's own rights once per chat and logs a missin
   expect(JSON.stringify(h.logs)).not.toMatch(/for everyone|CHAT_ADMIN_REQUIRED/);
   await h.stats.stop();
 });
+
+// #1096: a synthetic album. Only one item carries the caption; the uncaptioned items have no sender profile here, so on their
+// own they are skipped (`media_profile_unavailable`).
+const albumPhoto = (group: string, caption?: string) => ({ text: undefined, media_group_id: group,
+  photo: [{ file_id: "safe-fixture", file_unique_id: "safe-fixture", width: 1, height: 1 }], ...(caption ? { caption } : {}) });
+
+test("an album whose captioned item is deleted loses the sender's other items, earlier and later, under their own audit (#1096)", async () => {
+  const h = auditHarness();
+  const first = await h.send(albumPhoto("a1"));
+  const second = await h.send(albumPhoto("a1"));
+  // Another sender's item with the same group id, and the sender's own other album, stay.
+  await h.send({ ...albumPhoto("a1"), from: { ...user, id: 13 } });
+  await h.send(albumPhoto("b1"));
+  expect(h.skipped().map(({ reason }) => reason)).toEqual(Array(4).fill("media_profile_unavailable"));
+  h.setAnswer(assessment(true));
+  const captioned = await h.send(albumPhoto("a1", "private bait caption"));
+  const later = await h.send(albumPhoto("a1"));
+  expect(h.deletes()).toEqual([captioned, first, second, later]);
+  // The late item goes without the model.
+  expect(h.classifications).toHaveLength(1);
+  expect(h.confirmed).toEqual([captioned, first, second, later].map(String));
+  for (const id of [first, second, later]) expect(h.prepared.get(String(id))).toBe('<a href="tg://user?id=12">private sender name</a>\n<pre>[photo]</pre>');
+  const deleted = h.logs.filter((log) => log.event === "spam_deleted");
+  expect(deleted).toMatchObject([{ messageId: captioned, deletedMessageCount: 3, albumItemCount: 2, rule: "model" },
+    { messageId: later, deletedMessageCount: 1, rule: "album" }]);
+  expect(deleted[1]).not.toHaveProperty("albumItemCount");
+  expect(h.logs.filter((log) => log.event === "album_linked")).toEqual([
+    { event: "album_linked", chatId: group.id, messageId: later, isEdited: false, decision: "delete" }]);
+  await h.stats.stop();
+});
+
+test("an album whose caption is kept stays whole, until that caption goes as linked context (#1096)", async () => {
+  const h = auditHarness();
+  const photo = await h.send(albumPhoto("a1"));
+  const captioned = await h.send(albumPhoto("a1", "our trip photos"));
+  const later = await h.send(albumPhoto("a1"));
+  // A deletion of the sender's unrelated message leaves the album.
+  h.setAnswer(assessment(true));
+  const unrelated = await h.send({ text: "buy my token" });
+  expect(h.deletes()).toEqual([unrelated]);
+  expect(h.logs.some((log) => log.event === "album_linked")).toBe(false);
+  // The kept caption, taken later as the context of the sender's ad, takes its album's kept items with it.
+  h.setAnswer(assessment(true, [0.99]));
+  const ad = await h.send({ text: "write me for the full set" });
+  expect(h.deletes()).toEqual([unrelated, captioned, ad, photo, later]);
+  expect(h.logs.filter((log) => log.event === "spam_deleted").at(-1)).toMatchObject({ messageId: ad, albumItemCount: 2 });
+  expect(h.prepared.get(String(captioned))).toBe('<a href="tg://user?id=12">private sender name</a>\n<pre>our trip photos</pre>');
+  expect(h.prepared.get(String(later))).toBe('<a href="tg://user?id=12">private sender name</a>\n<pre>[photo]</pre>');
+  // Its later items now go too.
+  const latest = await h.send(albumPhoto("a1"));
+  expect(h.deletes().at(-1)).toBe(latest);
+  await h.stats.stop();
+});
+
+test("a media-only album item deleted on its sender's profile leaves the album's caption (#1096)", async () => {
+  const h = harness();
+  h.setProfileMetadata({ id: user.id, type: "private", bio: "Register for private video access" });
+  const captioned = await h.send(albumPhoto("a1", "our trip photos"));
+  h.setAnswer(assessment(true));
+  const photo = await h.send(albumPhoto("a1"));
+  expect(h.deletes()).toEqual([photo]);
+  expect(h.logs.some((log) => log.event === "album_linked")).toBe(false);
+  // The next item is still classified on its own.
+  await h.send(albumPhoto("a1"));
+  expect(h.classifications).toHaveLength(3);
+  expect(h.deletes()).not.toContain(captioned);
+  await h.stats.stop();
+});

@@ -1,6 +1,7 @@
 import { type Api, Bot, type Context, GrammyError, HttpError } from "grammy";
 import { AUDIT_CHAT_ID, type DeletionAudit } from "./audit-outbox";
 import { auditSnapshot, renderAuditReport } from "./audit-report";
+import { AlbumLinks } from "./album";
 import { AdminCache, FloodWaitError } from "./admin-cache";
 import { CampaignLedger, campaignPost, campaignText } from "./campaign";
 import { DeleteRightsChecks, deleteMessages } from "./deletion";
@@ -73,6 +74,8 @@ export function registerBotHandlers(bot: Bot, {
   const vpnShillActors = new BaitActors();
   // #668: what Jev deleted lately, so a (guest) bot's reply to it or for its actor goes too, and bot replies kept meanwhile.
   const guestReplies = new GuestReplyLinks();
+  // #1096: album items Jev kept, and albums whose captioned item it deleted, so the album's other items go too.
+  const albums = new AlbumLinks();
   const deleteRights = new DeleteRightsChecks();
   const profiles = new SenderProfileCache();
   const destinations = new TelegramPreviewCache({ request: previewRequest });
@@ -208,7 +211,10 @@ export function registerBotHandlers(bot: Bot, {
       // the model: the scam's "chat is moving, tap this text" answer to a hijacked member's summon. Only Guest Mode messages (they
       // name their caller): other bots' replies, e.g. a helper bot answering the spam, stay with the model.
       const guestLink = caller ? guestReplies.linked(ctx.chat.id, replyTo, caller) : undefined;
-      const forced = guestLink !== undefined;
+      // #1096: the rest of an album whose captioned item Jev deleted goes without the model, whatever it carries.
+      const album = ctx.msg.media_group_id;
+      const albumLinked = album !== undefined && !caller && albums.linked(ctx.chat.id, senderId, album);
+      const forced = guestLink !== undefined || albumLinked;
 
       const analysisStartedAt = performance.now();
       let senderProfile;
@@ -236,6 +242,8 @@ export function registerBotHandlers(bot: Bot, {
       // Uncaptioned media needs actual sender-owned profile metadata, unless the
       // post carries its own URL buttons (#428): those are the author's content.
       if (mediaOnly && !senderProfile && !message.inlineButtons?.length && !forced) {
+        if (album !== undefined) albums.keep(ctx.chat.id, senderId, album, { messageId: ctx.msgId, captioned: false,
+          ...(deletionAudit ? { snapshot: auditSnapshot(ctx.msg, message, "edited_message" in ctx.update) } : {}) });
         await skip("media_profile_unavailable");
         return;
       }
@@ -335,7 +343,10 @@ export function registerBotHandlers(bot: Bot, {
         try { await spamCache!.seed(fingerprint); } catch (error) { logFailure("spam_cache_seed_failed", error, ctx.chat.id, ctx.msgId); }
       }
 
-      if (forced) logger.info(JSON.stringify({
+      if (albumLinked) logger.info(JSON.stringify({
+        event: "album_linked", chatId: ctx.chat.id, messageId: ctx.msgId, isEdited: "edited_message" in ctx.update, decision: "delete",
+      }));
+      else if (forced) logger.info(JSON.stringify({
         event: "guest_reply_linked", chatId: ctx.chat.id, messageId: ctx.msgId, link: guestLink, guestBotMessage: Boolean(caller),
         isEdited: "edited_message" in ctx.update, decision: "delete",
       }));
@@ -410,6 +421,7 @@ export function registerBotHandlers(bot: Bot, {
       if (!modelDelete && !repeatDelete && !patternDelete && !campaignIds.length) {
         if (!mediaOnly && !campaign) history.remember(ctx.chat.id, senderId, { ...message, messageId: ctx.msgId, receivedAt: Date.now(), auditSnapshot: snapshot, score: probability });
         // #668: kept for now; it goes if the message it answers, or its guest-bot caller's message, is deleted in the window.
+        if (album !== undefined) albums.keep(ctx.chat.id, senderId, album, { messageId: ctx.msgId, captioned: !mediaOnly, ...(snapshot ? { snapshot } : {}) });
         if (caller) guestReplies.keep(ctx.chat.id, { messageId: ctx.msgId, sender: senderId, replyTo, caller, ...(snapshot ? { snapshot } : {}) });
         await next();
         return;
@@ -462,7 +474,7 @@ export function registerBotHandlers(bot: Bot, {
       }
       // The rule that widened the deletion; only the current copy can be a cache hit.
       const rule = campaignIds.some(id => !linkedIds.includes(id)) ? "repeat_campaign"
-        : repeatDelete ? "repeat_send" : patternDelete ? pattern! : repeatCopies.length ? "repeat_send" : forced ? "guest_bot_reply"
+        : repeatDelete ? "repeat_send" : patternDelete ? pattern! : repeatCopies.length ? "repeat_send" : albumLinked ? "album" : forced ? "guest_bot_reply"
           : cacheHit ? "cache" : "model";
       // Freeze each message’s own profile/content before clearing history.
       const snapshots = [...recentMessages, ...(campaign?.pending ?? [])].flatMap(m => m.auditSnapshot ? [m.auditSnapshot] : [])
@@ -477,9 +489,17 @@ export function registerBotHandlers(bot: Bot, {
           if (own) snapshots.push(own);
           history.forget(chatId, sender, messageId);
         }
-        return [chatId, [...ids, ...followUps.map(f => f.messageId)], followUps.length] as const;
+        // #1096: a captioned album item goes now (this one, or a kept one among these), so the actor's kept items of its album go too.
+        const albumItems = albums.take(chatId, senderId, ids,
+          chatId === ctx.chat.id && album !== undefined && !mediaOnly && ids.includes(ctx.msgId) ? album : undefined);
+        for (const { messageId, snapshot: own } of albumItems) {
+          if (own) snapshots.push(own);
+          history.forget(chatId, senderId, messageId);
+        }
+        return [chatId, [...ids, ...followUps.map(f => f.messageId), ...albumItems.map(i => i.messageId)], followUps.length, albumItems.length] as const;
       });
       const guestFollowUpCount = deletion.reduce((n, [, , count]) => n + count, 0);
+      const albumItemCount = deletion.reduce((n, [, , , count]) => n + count, 0);
       if (guestFollowUpCount) logger.info(JSON.stringify({
         event: "guest_reply_linked", chatId: ctx.chat.id, messageId: ctx.msgId, isEdited, followUpCount: guestFollowUpCount, decision: "delete",
       }));
@@ -538,6 +558,7 @@ export function registerBotHandlers(bot: Bot, {
           deletedMessageCount,
           attemptedMessageCount: deletion.reduce((n, [, ids]) => n + ids.length, 0),
           ...(guestFollowUpCount ? { guestReplyCount: guestFollowUpCount } : {}),
+          ...(albumItemCount ? { albumItemCount } : {}),
           otherChatCount: otherChats.size,
           source: cacheHit ? "cache" : "jev",
           rule,
