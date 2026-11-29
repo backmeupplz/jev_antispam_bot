@@ -41,6 +41,7 @@ import { payoutTestimonialAds, payoutTestimonialControls, payoutTestimonialIncid
 import { crewRecruitmentAds, crewRecruitmentControls, crewRecruitmentIncident } from "./fixtures/crew-recruitment";
 import { courierRecruitmentAds, courierRecruitmentControls, courierRecruitmentIncident } from "./fixtures/courier-recruitment";
 import { searchCodeBaitAds, searchCodeBaitControls, searchCodeBaitIncident } from "./fixtures/search-code-bait";
+import { vpnShillControls, vpnShillFollowUp, vpnShillIncident, vpnShillPartner, vpnShillQuestion } from "./fixtures/vpn-search-shill";
 import { profitTestimonialAnswer, profitTestimonialControls, profitTestimonialFamily, profitTestimonialFrDeControls, profitTestimonialFrDeIncidents,
   profitTestimonialIncident, profitTestimonialRequest } from "./fixtures/profit-testimonial";
 import { airdropButtons } from "./fixtures/media-buttons";
@@ -2955,6 +2956,80 @@ test("the #779 search-code bait is deleted by its pattern under the gate; contro
     [1, "search_code_bait", 0.7853, "pattern_delete"], [2, "search_code_bait", 0.5, "pattern_delete"], [floor, "search_code_bait", 0.19, "keep"],
   ]);
   expect(JSON.stringify(h.logs)).not.toContain("PLG135");
+  await h.stats.stop();
+});
+
+// #1028: the staged VPN shill, two accounts each replying to the one before, at the live chain scores (0.3289, 0.4851, 0.2980,
+// and 0.5066 for the follow-up once the funnel reply is gone).
+test("the #1028 shill's funnel reply and follow-up are deleted; the partner's messages and controls stay; telemetry carries no text", async () => {
+  const h = harness();
+  const chain: [string, number, typeof forwardedUser | undefined][] = [[vpnShillQuestion, 0.3289, forwardedUser], [vpnShillIncident, 0.4851, undefined],
+    [vpnShillPartner, 0.298, forwardedUser], [vpnShillFollowUp, 0.5066, undefined]];
+  let previous: Record<string, unknown> | undefined;
+  for (const [text, score, from] of chain) {
+    h.setAnswer(keepAt(score));
+    const patch = { text, ...(from ? { from } : {}), ...(previous ? { reply_to_message: previous } : {}) };
+    const messageId = await h.send(patch);
+    previous = { message_id: messageId, date: 1, chat: group, from: from ?? user, text };
+  }
+  // The same actor's follow-up in another chat stays with the model.
+  await h.send({ chat: groupB, text: vpnShillFollowUp });
+  h.setAnswer(keepAt(0.49));
+  const controls: number[] = [];
+  for (const [index, text] of vpnShillControls.entries()) controls.push(await h.send({ chat: [groupB, groupC][index % 2], text }));
+  h.setAnswer(keepAt(0.19));
+  const floor = await h.send({ chat: groupC, text: vpnShillIncident });
+  expect(deleted(h)).toEqual([[group.id, 2], [group.id, 4]]);
+  expect(h.logs.filter((log) => log.event === "promo_pattern_detected").map((log) => [log.messageId, log.pattern, log.confidence, log.decision])).toEqual([
+    [2, "vpn_search_shill", 0.4851, "pattern_delete"], [4, "vpn_shill_linked", 0.5066, "pattern_delete"], [floor, "vpn_search_shill", 0.19, "keep"],
+  ]);
+  expect(h.logs.filter((log) => log.event === "spam_deleted").map((log) => [log.messageId, log.rule])).toEqual([[2, "vpn_search_shill"], [4, "vpn_shill_linked"]]);
+  expect(controls.length).toBe(vpnShillControls.length);
+  expect(JSON.stringify(h.logs)).not.toContain("shifrapro");
+  await h.stats.stop();
+});
+
+test("#1028 a model-deleted shill flags its actor too; a forwarded one flags nobody; the flag ends with the window", async () => {
+  const h = harness();
+  h.setAnswer(assessment(true));
+  await h.send({ text: vpnShillIncident });
+  await h.send({ chat: groupB, text: vpnShillIncident, forward_origin: { type: "hidden_user", sender_user_name: "x", date: 1 } });
+  // Under the 0.5 repeat floor: the follow-ups are copies from one sender.
+  h.setAnswer(keepAt(0.45));
+  await h.send({ text: vpnShillFollowUp });
+  await h.send({ chat: groupB, text: vpnShillFollowUp });
+  expect(deleted(h)).toEqual([[group.id, 1], [groupB.id, 2], [group.id, 3]]);
+  setSystemTime(new Date(Date.now() + 11 * 60_000));
+  try {
+    await h.send({ text: vpnShillFollowUp });
+  } finally { setSystemTime(); }
+  expect(deleted(h)).toEqual([[group.id, 1], [groupB.id, 2], [group.id, 3]]);
+  await h.stats.stop();
+});
+
+test("#1028 a control the old rule matched flags nobody, kept or deleted by the model", async () => {
+  const h = harness();
+  h.setAnswer(keepAt(0.3));
+  await h.send({ text: "Мне помог впн, ищи в тг, инста и WhatsApp работают" });
+  h.setAnswer(assessment(true));
+  await h.send({ chat: groupB, text: "Мне подошёл впн, в поиске набери Outline, он бесплатный" });
+  h.setAnswer(keepAt(0.45));
+  await h.send({ text: vpnShillFollowUp });
+  await h.send({ chat: groupB, text: vpnShillFollowUp });
+  expect(deleted(h)).toEqual([[groupB.id, 2]]);
+  expect(h.logs.filter((log) => log.event === "promo_pattern_detected")).toEqual([]);
+  await h.stats.stop();
+});
+
+test("#1028 a member who points to a channel or carrier through Telegram search is kept, and so is their next endorsement", async () => {
+  const h = harness();
+  h.setAnswer(keepAt(0.45));
+  await h.send({ text: "у меня впн работает, а вот ютуб тормозит. Найди в тг канал Rozetked" });
+  await h.send({ chat: groupB, text: "Пользуюсь Tele2 полгода, инет не режут. Найди в поиске тг tele2" });
+  await h.send({ text: "За что удалили? Я просто советую, у меня работает" });
+  await h.send({ chat: groupB, text: "у меня работает" });
+  expect(deleted(h)).toEqual([]);
+  expect(h.logs.filter((log) => log.event === "promo_pattern_detected")).toEqual([]);
   await h.stats.stop();
 });
 

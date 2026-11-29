@@ -27,8 +27,11 @@ import {
 } from "./fixtures/cjk-job-spam";
 import {
   botSummon, carriesLink, chatMovedLure, CJK_MENTION_MIN_SCORE, COURIER_LENGTH, CREW_LENGTH, CREW_MAX_PAY, CREW_MIN_PAY, cjkJobSpam, moneyBait, oddJobOpener, PATTERN_MIN_SCORE, patternMinScore, promoPattern,
-  promoText, SEARCH_CODE_LENGTH,
+  promoText, SEARCH_CODE_LENGTH, VPN_SHILL_LENGTH, vpnEndorsement, vpnShill,
 } from "./promo-patterns";
+import { vpnShillAds, vpnShillControls, vpnShillFollowUp, vpnShillFollowUps, vpnShillIncident, vpnShillPartner, vpnShillQuestion,
+  vpnShillReplyAds, vpnShillReplyControls, vpnShillReplyTopics, vpnShillUntiedReply, vpnShillProductControls, vpnShillProductSources,
+  vpnShillNegatedControls, vpnShillNeededAds, vpnShillResiduals, vpnShillUnnamedAds } from "./fixtures/vpn-search-shill";
 import { searchCodeBaitAds, searchCodeBaitControls, searchCodeBaitIncident } from "./fixtures/search-code-bait";
 import type { ModerationMessage } from "./spam";
 import { crewRecruitmentAds, crewRecruitmentControls, crewRecruitmentIncident } from "./fixtures/crew-recruitment";
@@ -868,5 +871,100 @@ test("#779 matching stays fast on long adversarial input", () => {
     // The code goes first so the slice keeps it and each input reaches the disguise and bait matching.
     const bounded = ("PLG135 " + text).slice(0, SEARCH_CODE_LENGTH);
     expect(fastest(() => promoPattern(plain(bounded)))).toBeLessThan(LINEAR_MS);
+  }
+});
+
+const vpnShillRule = "vpn_search_shill";
+test("the #1028 VPN search shill matches standalone, as a channel-post comment, forwarded and as a reply to the staged question", () => {
+  for (const patch of [{}, channelReply, { isForwarded: true }, memberReply(vpnShillQuestion)]) {
+    expect(promoPattern(plain(vpnShillIncident, patch))).toBe(vpnShillRule);
+  }
+});
+
+test.each(vpnShillAds)("#1028 VPN search shill variant matches: %s", (text) => {
+  expect(promoPattern(plain(text))).toBe(vpnShillRule);
+});
+
+test("#1028 an ad naming no VPN of its own matches as a reply to a VPN question only", () => {
+  for (const text of vpnShillReplyAds) {
+    expect(promoPattern(plain(text))).toBeUndefined();
+    expect(promoPattern(plain(text, memberReply(vpnShillQuestion)))).toBe(vpnShillRule);
+    expect(promoPattern(plain(text, memberReply("интернет не режут, всё норм")))).toBeUndefined();
+    expect(promoPattern(plain(text, memberReply("Кто знает хороший канал про ремонт?")))).toBeUndefined();
+  }
+});
+
+test("#1028 a reply naming its product reads the topic from a past-tense outage or \"вэпээн\"; one naming no product stays", () => {
+  for (const topic of vpnShillReplyTopics) {
+    expect(promoPattern(plain(vpnShillReplyAds[0]!, memberReply(topic)))).toBe(vpnShillRule);
+  }
+  for (const source of [vpnShillQuestion, ...vpnShillReplyTopics]) expect(promoPattern(plain(vpnShillUntiedReply, memberReply(source)))).toBeUndefined();
+});
+
+test("#1028 an ad whose VPN is needed, sold on what it needs not, or another one still matches", () => {
+  expect(vpnShillNeededAds.filter((text) => promoPattern(plain(text)) !== vpnShillRule
+    || vpnShillProductSources.some((source) => promoPattern(plain(text, memberReply(source))) !== vpnShillRule))).toEqual([]);
+});
+
+test("#1028 an ad that never names its product is left to the model; the pinned residuals still match", () => {
+  expect(vpnShillUnnamedAds.filter((text) => promoPattern(plain(text)))).toEqual([]);
+  expect(vpnShillResiduals.filter((text) => promoPattern(plain(text)) !== vpnShillRule)).toEqual([]);
+});
+
+test("#1028 controls never match: a VPN named with no search funnel, channel searches, questions and warnings", () => {
+  expect(vpnShillControls.filter((text) => promoPattern(plain(text)) || promoPattern(plain(text, { isForwarded: true })))).toEqual([]);
+  expect(vpnShillReplyControls.filter(([text, source]) => promoPattern(plain(text, memberReply(source))))).toEqual([]);
+  expect(vpnShillNegatedControls.filter((text) => promoPattern(plain(text))
+    || vpnShillProductSources.some((source) => promoPattern(plain(text, memberReply(source)))))).toEqual([]);
+  expect(vpnShillProductControls.filter((text) => promoPattern(plain(text))
+    || vpnShillProductSources.some((source) => promoPattern(plain(text, memberReply(source)))))).toEqual([]);
+});
+
+test("#1028 each part is needed: the endorsement, the Telegram search, a Latin name after it, the VPN topic and a short message", () => {
+  expect(promoPattern(plain("Когда интернет ограничивают, найти можно через поиск в телеге, набери shifrapro"))).toBeUndefined();
+  expect(promoPattern(plain("Мне шифра подошла, когда интернет ограничивают, у меня работает. Набери shifrapro"))).toBeUndefined();
+  expect(promoPattern(plain("Мне шифра подошла, когда интернет ограничивают. Найти можно через поиск в телеге"))).toBeUndefined();
+  expect(promoPattern(plain("Мне shifrapro подошла, когда интернет ограничивают. Найти можно через поиск в телеге"))).toBeUndefined();
+  expect(promoPattern(plain("Мне шифра подошла, у меня работает. Найти можно через поиск в телеге, набери shifrapro"))).toBeUndefined();
+  expect(promoPattern(plain("Мне ничего не подошло, когда интернет ограничивают. В поиске телеги набери shifrapro"))).toBeUndefined();
+  expect(promoPattern(plain("Когда интернет ограничивают, у меня не работает. В поиске телеги набери shifrapro"))).toBeUndefined();
+  // A domain, a handle or a generic word is no name to type.
+  for (const name of ["shifrapro.com", "telegram", "youtube"]) {
+    expect(promoPattern(plain(`Мне шифра подошла, когда интернет ограничивают. В поиске телеги набери ${name}`))).toBeUndefined();
+  }
+  // The name must follow the search within 50 characters, never come before it, and no "не" may sit between.
+  expect(promoPattern(plain("Мне шифра подошла, когда интернет ограничивают. В поиске телеги набери название, которое я тебе скажу потом: shifrapro"))).toBeUndefined();
+  expect(promoPattern(plain("Мне shifrapro подошла, когда интернет ограничивают. Найти можно через поиск в телеге по названию"))).toBeUndefined();
+  expect(promoPattern(plain("Мне шифра подошла, когда интернет ограничивают. В поиске телеги не набирай shifrapro"))).toBeUndefined();
+  // The reader must be told to type or find it, and a question about the name is no instruction.
+  expect(promoPattern(plain("Мне шифра подошла, когда интернет ограничивают. В поиске телеги есть shifrapro"))).toBeUndefined();
+  expect(promoPattern(plain("Мне шифра подошла, когда интернет ограничивают. В поиске телеги набери shifrapro?"))).toBeUndefined();
+  expect(promoPattern(plain(vpnShillIncident + " а".repeat(VPN_SHILL_LENGTH)))).toBeUndefined();
+});
+
+test("#1028 vpnShill flags what the rule matches, never a report or a moderator's repost", () => {
+  expect(vpnShill(plain(vpnShillIncident))).toBe(true);
+  expect(vpnShill(plain(vpnShillAds[9]!))).toBe(true);
+  expect(vpnShill(plain("Осторожно, спам! " + vpnShillIncident))).toBe(false);
+  expect(vpnShill(plain("Анна Петрова: " + vpnShillIncident))).toBe(false);
+  expect(vpnShill(plain(vpnShillIncident, { mediaOnly: true }))).toBe(false);
+});
+
+test("#1028 the follow-up endorsement is read only as such; it matches no rule alone", () => {
+  for (const text of vpnShillFollowUps) {
+    expect(vpnEndorsement(plain(text))).toBe(true);
+    expect(promoPattern(plain(text))).toBeUndefined();
+  }
+  for (const text of [vpnShillQuestion, vpnShillPartner, "У меня не работает ничего.", "Мне ничего не подошло."]) expect(vpnEndorsement(plain(text))).toBe(false);
+  expect(vpnEndorsement(plain(vpnShillFollowUp, { mediaOnly: true }))).toBe(false);
+});
+
+test("#1028 matching stays fast on long adversarial input", () => {
+  for (const text of ["мне ".repeat(150), "у меня ".repeat(80), "я на ".repeat(120), "поиск в телеге ".repeat(40) + "abcd",
+    "мне подошла в поиске тг ".repeat(25) + "abcd ".repeat(20), "abcd ".repeat(120), "интернет ".repeat(60),
+    "мне подошла, впн. " + "тг поиск набери abcd ".repeat(30), "мне подошла, впн. " + [...Array(40).keys()].map((i) => `тг поиск n${i}abc`).join(" ")]) {
+    const bounded = text.slice(0, VPN_SHILL_LENGTH);
+    expect(fastest(() => promoPattern(plain(bounded)))).toBeLessThan(LINEAR_MS);
+    expect(fastest(() => promoPattern(plain(bounded, memberReply(bounded))))).toBeLessThan(LINEAR_MS);
   }
 });

@@ -26,6 +26,9 @@ import type { ModerationMessage } from "./spam";
 // text, press Start, or open a bot's ?start= link, the guest-bot reply a hijacked member's bot summon brings in.
 // #779 adds search-code bait (`search_code_bait`): a code to type into Telegram search ("в поиске PLG135") in a message disguised
 // letter by letter (mixed scripts, stray accents, a zero for o), or in plain free child or adult content wording.
+// #1028 adds the VPN search shill (`vpn_search_shill`): a first-person VPN endorsement naming the product only as a word to
+// type into Telegram search ("мне шифра подошла… набери shifrapro"); bot.ts deletes the same actor's next endorsement too
+// (`vpn_shill_linked`).
 export type PromoPattern =
   | "chat_moved_lure"
   | "side_gig_offer"
@@ -40,6 +43,8 @@ export type PromoPattern =
   | "courier_recruitment"
   | "crew_recruitment"
   | "search_code_bait"
+  | "vpn_search_shill"
+  | "vpn_shill_linked"
   | "odd_job_linked"
   | "cjk_job_spam"
   | "cjk_job_mention"
@@ -66,9 +71,13 @@ const glyphs = (text: string) => [...text].map((char) => HOMOGLYPHS[char] ?? cha
 // Case, accents, format characters, emoji and lookalikes never change a match.
 // The breve of й survives (NFKD would split it off and turn й into и).
 export function promoText(text: string): string {
+  return promoLayout(text, true);
+}
+// The same text without lookalike folding ("шифра" keeps its "р"), index for index: folding maps one letter to one letter.
+function promoLayout(text: string, lookalikes: boolean): string {
   const folded = text.replace(/й/giu, "\u0000").normalize("NFKD").toLowerCase()
     .replace(/[\p{Cf}\p{M}]/gu, "").replace(/\u0000/g, "й");
-  return glyphs(folded)
+  return (lookalikes ? glyphs(folded) : folded)
     .replace(/[^\p{L}\p{N}\p{Sc}\s.,!?;:«»"“”„'’@/%+\-–—_]/gu, " ")
     // A letter o typed for a zero inside a number: 5ooo, 1o 000.
     .replace(/(?<![\p{L}\p{N}])(?=[\do]*\d)[\do]+(?![\p{L}])/gu, (n) => n.replaceAll("o", "0"))
@@ -2858,6 +2867,210 @@ function searchCodeBait(raw: string, text: string): boolean {
   return (cue || disguisedCue) && free && (SEARCH_BAIT.test(text) || kids && !GIVEAWAY.test(text));
 }
 
+// --- VPN search shill (#1028): a first-person VPN endorsement that names the product only as a word to type into Telegram
+// search, e.g. "мне шифра подошла, когда интернет ограничивают, у меня работает. Найти можно через поиск в телеге, набери
+// shifrapro". No link, handle or button. ---
+export const VPN_SHILL_LENGTH = 600;
+// The author's own use or liking: "мне X подошла/помог/нравится", "у меня работает", "я на X полгода", "пользуюсь", "сижу на".
+// A negation, a wish or a complaint is no endorsement: "мне ничего не подошло", "мне бы подошёл", "подошла бы", "у меня еле
+// работает", "не пользуюсь", "больше не юзаю", "не советую", "советую никому не ставить", "рекомендую ни в коем случае не…".
+const NEGATION = "(?:не|ни|ничего|нет|бы|б|еле|плохо|меньше|раньше|вроде|наверное|кажется)›";
+const NOT_NEGATED = `(?:(?!${NEGATION})[\\p{L}-]+\\s){0,3}?`;
+const NOT_AFTER_NE = "(?<!(?<![\\p{L}\\p{N}])(?:не|ни)\\s(?:\\p{L}+\\s)?)";
+const VPN_ENDORSEMENT = re(`‹(?:(?<!(?:бы|б)\\s)мне\\s${NOT_NEGATED}(?:подош(?:ла|[её]л|ло)|помог(?:ла|ло)?|заш(?:ла|[её]л|ло)|(?:прям\\s|очень\\s)?нравится|понравил\\p{L}*)›(?!\\s(?:бы|б|не)›)`
+  + `|у\\sменя\\s${NOT_NEGATED}(?:работа(?:ет|ют)|летает|вс[её]\\sработает)›|я\\sна\\s(?:(?!(?:сидел|был)\\p{L}*›)\\p{L}+\\s){1,2}?(?:уже\\s|примерно\\s|около\\s|почти\\s)?(?:(?!(?:сидел|был)\\p{L}*›)\\p{L}+\\s|\\d+\\s)?`
+  + `(?:полгода|год|года|месяц\\p{L}*|недел\\p{L}*)›(?!\\s(?:сидел|просидел|был)\\p{L}*)|${NOT_AFTER_NE}(?:пользуюсь|сижу\\sна|юзаю)›`
+  + `|${NOT_AFTER_NE}(?:советую|рекомендую)›(?!(?:\\s[\\p{L}-]+){0,3}?\\s(?:не|ни|никому|никогда)›))`);
+// Typed into Telegram search: "через поиск в телеге", "в поисковике тг", "в телеге в поиске", "ищи в тг", "найдёшь в телеге",
+// "вбей в поиск телеграма", or a bare search right before a typing verb or a colon ("через поиск, набери", "через поиск: X").
+const TG = "(?:телег\\p{L}*|тг|tg|телеграм\\p{L}*|telegram\\p{L}*|тележк\\p{L}*)›";
+const TYPE_VERB = "(?:набери|наберите|набирай|набираешь|введи|введите|вводи|вводишь|вбей|вбейте|вбивай|вбиваешь|забей|напиши|напишите|пиши|пишите|пишешь)›";
+const TG_SEARCH = re(`‹(?:поиск\\p{L}{0,5}\\s(?:в\\s|по\\s)?${TG}|${TG}\\s(?:в\\s|через\\s)?поиск\\p{L}{0,5}`
+  + `|(?:(?:по)?ищи(?:те)?|ищется|найд\\p{L}*|найти(?:\\sможно)?|находится)\\s(?:в|по)\\s${TG}|(?:через|в)\\sпоиск\\p{L}{0,5}(?:[,:]?\\s(?=${TYPE_VERB})|\\s?[:–—-])`
+  + `|в\\s${TG}\\s(?=(?:набери|наберите|вбей|вбейте|введи|введите|найди|найдите|(?:по)?ищи|(?:по)?ищите)›))`, "giu");
+const TG_WORD = re(`‹${TG}`);
+// A bare "через поиск" with no Telegram word is Telegram search only in a sentence that tells the reader to find it ("Найти
+// можно через поиск, набери X"), and never in a web search engine ("в поисковике") or with another place in its sentence ("В App
+// Store в поиске набери Outline", "найди через поиск: Outline, на ютубе есть гайд").
+const FIND_WORD = re("‹(?:найти|найд[её]шь|найд[её]те|ищется|находится|(?:по)?ищи(?:те)?|найди(?:те)?)›");
+const SEARCH_ENGINE = re("поисков");
+const OTHER_PLACE = re("‹(?:(?:app|[эа]пп?)\\s?(?:store|стор)|google|гугл|play\\s?(?:market|маркет|store)|пле[йя]\\s?(?:маркет|стор)|маркет[еау]?›"
+  + "|rustore|рустор|стор[еау]?›|магазин|app\\s?gallery|аппгалер|huawei|youtube|ютуб|яндекс|yandex|сайт|браузер|github|гитхаб)");
+// A name past a comma stands right after a command of its own: "…в телеге, набери X", "найдёшь в тг, бот называется X".
+const CLAUSE_COMMAND = re(`^\\s?(?:(?:просто|там|сразу|бот|он)\\s)?(?:${TYPE_VERB.slice(0, -1)}|найди(?:те)?|(?:по)?ищи(?:те)?|называ(?:ется|ют)`
+  + `|по\\sназванию|название)›(?:\\s(?:в|через)\\sпоиск\\p{L}{0,5})?\\s?[:–—-]?\\s?[«"“„]?$`);
+// A line break right after a colon, a dash or a typing verb puts the name on its own line ("набери:\nshifrapro").
+const NAME_LINE = re(`(?:[:–—-]|${TYPE_VERB})\\n`, "giu");
+// The reader is told to type or find it, in the search's sentence before the name: "набери", "найти можно", "ищи"; "В поиске
+// тг видела бот X" or "Жена в поиске тг нашла X" tells nobody anything.
+const SEARCH_COMMAND = re(`‹(?:${TYPE_VERB.slice(0, -1)}|найди(?:те)?|(?:по)?ищи(?:те)?|найти\\sможно|найд[её]шь|найд[её]те|ищется|находится)›`);
+// "Набери shifrapro в поиске телеги": the verb and the name right before the search.
+const NAME_BEFORE_SEARCH = (name: string) => re(`‹${TYPE_VERB}\\s?[:–—-]?\\s?[«"“„]?${name}[»"”“]?\\s(?:в\\s|через\\s)?$`);
+// A search the author tried, gave up on, warns against or supposes ("Пробовал в поиске тг набирать…", "Только не ищи в тг…",
+// "Если найдёшь в тг что-то лучше…").
+const SEARCH_DOUBTED = re("‹(?:не|ни|если|перестать|перестал\\p{L}*|пробовал\\p{L}*|пыталс\\p{L}*|искал\\p{L}*|набирал\\p{L}*|находил\\p{L}*)›");
+// The VPN itself: "випи эн", "вэпээн", "прокси", "fastvpn24".
+const VPN_WORDS = "(?:‹(?:впн|в[иіэе]\\s?-?\\s?п[иіэе]\\s?-?\\s?э?эн|випиэн|прокси|proxy)|vpn)";
+const VPN_WORD = re(VPN_WORDS);
+// A product that works without a VPN is no VPN: "Пользуюсь Gemini без впн.", "работает без впн никаких проблем", "без впн всё
+// работает.", "впн мне вообще не нужен", "не нужен никакой впн", each in a clause with no negation before it. A clause that goes on
+// or is negated still sells one ("без впн сейчас тяжело", "ничего не работает без впн", "без впн работает только телега", "впн не
+// требует регистрации"), and so does another, an old, a paid or no other VPN ("другой впн не нужен", "больше никакой впн не нужен",
+// "больше не нужен никакой впн", "не нужен другой впн").
+const VPN_CLAUSE_END = "(?=\\p{L}{0,2}\\s?(?:[,.!?;:)\\n]|$))";
+// "Раньше всё работало без впн, а теперь режут" is the ad's own story.
+const THEN = "(?<!‹(?:раньше|прежде|когда-то)›[^,.!?;:\\n]*)";
+const UNNEGATED_CLAUSE = `(?<!‹(?:не|ни\\p{L}*|нельзя|то)›[^,.!?;:\\n]*)${THEN}`;
+const WORKS = "‹(?:работа|открыва|грузит|загружа|пашет|летает|заходит)\\p{L}*(?<!(?:л|ла|ло|ли)(?:сь)?)›";
+const WITHOUT_VPN = `‹без\\s(?:(?:всяк|никак|любо|как|включ)\\p{L}*(?:-либо|-нибудь)?\\s(?:там\\s)?)?${VPN_WORDS}`;
+const VPN_ABSENT = re(`${UNNEGATED_CLAUSE}${WITHOUT_VPN}(?:\\s(?:вс[её]\\s|нормально\\s|отлично\\s|спокойно\\s|тоже\\s)?${WORKS})?${VPN_CLAUSE_END}`
+  + `|${UNNEGATED_CLAUSE}${WORKS}\\s(?:и\\s|даже\\s)?${WITHOUT_VPN}(?!\\s(?:тормоз|лаг|глюк|сбо|обрыв|отвал)\\p{L}*)`
+  + `|${THEN}(?<!‹(?:друг|ин|никак|остальн|платн|стар|больше)\\p{L}*\\s)${VPN_WORDS}\\p{L}{0,2}\\s(?:(?:мне|ему|ей|им|вообще|тут|там|даже|уже|тоже|для\\s\\p{L}+)\\s){0,2}`
+  + `не\\s(?:нуж\\p{L}*|надо|требует?ся|понадоб\\p{L}*|включа\\p{L}*|обязател\\p{L}*)(?:\\s(?:был\\p{L}*|вообще|совсем|никогда))?(?:${VPN_CLAUSE_END}|\\sи›)`
+  + `|${THEN}(?<!‹больше\\s)‹не\\s(?:нуж\\p{L}*|надо|требует?ся)\\s(?:(?:мне|вообще|тут|даже|никак\\p{L}*)\\s){0,2}${VPN_WORDS}${VPN_CLAUSE_END}`);
+// What it is for, unless negated ("инет не режут", "не режут интернет"): "когда интернет ограничивают", "интернет отключили",
+// "рекламу блокирует".
+const CUT = "(?:ограничи|режут|резал|порезал|отключ|глуш|замедл|блокир|заблокир)";
+const UNNEGATED = "(?<!(?<![\\p{L}\\p{N}])не\\s)";
+const VPN_USE = re(`‹(?:интернет|инет)\\p{L}*\\s(?:(?!не›)\\p{L}+\\s)?${CUT}|${UNNEGATED}‹${CUT}\\p{L}*\\s(?:\\p{L}+\\s)?(?:интернет|инет)`
+  + `|${UNNEGATED}‹блокир\\p{L}*\\s(?:\\p{L}+\\s)?реклам|‹реклам\\p{L}*\\s(?:режет|блокир)|${UNNEGATED}‹обход\\p{L}*\\sблокир`);
+const VPN_TOPIC = new RegExp(`${VPN_WORD.source}|${VPN_USE.source}`, "iu");
+// Something other than a VPN, endorsed or searched for: "Советую канал, там пишут когда отключают интернет", "Мне помог бот для
+// скачивания", "Пользуюсь Tele2 полгода", "Мне помогла поддержка озона", "набери Wildberries, там их бот поддержки".
+const OTHER_TARGET = re("‹(?:канал|чат›|чатик|групп|паблик|новост|фильм|сериал|кино|погод|поддержк|support|скачива|скачать|загрузчик|музык|переводчик|навигатор|мессенджер|браузер|browser|chat›|оф?флайн|банк|bank|maps›|е?сим›|е?симк|esim"
+  + "|карт(?:ы|ами|ах|ой|у|е|ам)?›|теле2|tele2|билайн|beeline|мтс›|mts›|мегафон|megafon|yota|йот[аеуы]›|ростелеком|rostelecom)");
+// The search's clause up to the name holds only search, command and naming words ("Найти можно через поиск в телеге, набери X",
+// "ищи в тг по названию X"), never what is looked for ("а новости ищи в тг: X", "Фильмы ищи в телеге", "найди в тг канал X").
+const SEARCH_CLAUSE_WORD = re(`‹(?:${TYPE_VERB.slice(0, -1)}|набира\\p{L}*|вбива\\p{L}*|ввод\\p{L}*|${TG.slice(0, -1)}|поиск\\p{L}*|через|в|во|по`
+  + `|можно|найти|найд\\p{L}*|(?:по)?ищи(?:те)?|ищется|находится|названи\\p{L}*|называ\\p{L}*|запрос\\p{L}*|ник\\p{L}*|юзернейм\\p{L}*|username|просто|сразу|там|тут|легко`
+  + `|его|е[её]|их|сам[аи]?|ты|вы|бот|бота|и|короче|кстати|вот|тоже|также|впн|vpn|прокси|proxy)›`, "giu");
+const searchOnly = (clause: string) => !/\p{L}/u.test(clause.replace(SEARCH_CLAUSE_WORD, " "));
+// The name to type: a Latin word on the raw text (the folded text turns Cyrillic lookalike words into Latin ones), of four to
+// 32 characters, hyphens inside allowed ("shifra-pro"), within 50 characters after the search. A Cyrillic lookalike may stand
+// in for a Latin letter ("shifrаpro") as long as Latin letters are at least two in three.
+const NAME_LETTER = "A-Za-zаеокмнорстухвіјѕԁӏАЕОКМНОРСТУХВІЈЅ";
+const TYPED_NAME = new RegExp(`(?<![\\p{L}\\p{N}_@./-])[${NAME_LETTER}][${NAME_LETTER}0-9_]*(?:-[${NAME_LETTER}0-9_]+)*(?![\\p{L}\\p{N}_@/-])(?!\\.[\\p{L}\\p{N}])`, "gu");
+const LATIN_NAME = (name: string) => (name.match(/[A-Za-z]/gu)?.length ?? 0) >= 2 * (name.match(/\p{Script=Cyrillic}/gu)?.length ?? 0);
+// Search words and protocols are what to look for, not a product: "набери в поиске тг mtproto proxy", "найди по слову vless".
+// Glued ones too ("freevpn", "mtproxy", "vpngate"): a name with nothing left once they are taken out is a search word.
+const GENERIC_NAME = /^(?:telegram|telega|youtube|search|poisk|free|vpns?|proxy|proxies|mtproto|vless|vmess|socks5?|wireguard|shadowsocks|openvpn|v2ray|xray|trojan|keys?|config|botfather)$/iu;
+const GENERIC_PART = /vpns?|prox(?:y|ies)|mtproto|mt|free|bots?|list|keys?|gate|russia|config|[_\d-]/giu;
+const genericName = (name: string) => GENERIC_NAME.test(name) || name.replace(GENERIC_PART, "") === "";
+const NAME_WINDOW = 50;
+
+// The name to type is the endorsed product, not something else found in search ("Мне впн помог. Найди в тг Gosuslugi"): it
+// starts with the product the endorsement names in its object slot, Cyrillic transliterated ("мне шифра подошла",
+// "Я на шифре полгода", "Мне подошла shifra", "пользуюсь X"). "у меня … работает" names what works, not a product ("У меня с впн
+// Озон работает"), and a word after a preposition is a place or a purpose ("Мне в Москве впн помог", "впн для ChatGPT").
+const WORD = "[\\p{L}\\p{N}_-]+";
+// A slot never reads past a line break, which ends the sentence ("Мне впн помог\nRozetked, найди в тг rozetked").
+const SLOT = (source: string) => new RegExp(source.replaceAll("‹", "(?<![\\p{L}\\p{N}])").replaceAll("›", "(?![\\p{L}\\p{N}])")
+  .replaceAll("\\s", "[^\\S\\n]"), "uy");
+const PRODUCT_SLOTS = [
+  SLOT(`‹мне\\s((?:(?!${NEGATION})${WORD}\\s){0,3}?)(?:подош\\p{L}*|помог\\p{L}*|заш(?:ла|[её]л|ло)|(?:прям\\s|очень\\s)?нравится|понравил\\p{L}*)›`
+    + `(?!\\sбы›)(?:\\s(${WORD}))?`),
+  SLOT(`‹я\\sна\\s((?:${WORD}\\s){1,2}?)(?:уже\\s|примерно\\s|около\\s|почти\\s)?(?:${WORD}\\s)?(?:полгода|год|года|месяц\\p{L}*|недел\\p{L}*)›`),
+  SLOT(`‹(?:пользуюсь|сижу\\sна|юзаю|советую|рекомендую)\\s(${WORD}(?:\\s${WORD})?)`),
+];
+const PREPOSITION = re("^(?:в|во|на|с|со|от|для|у|по|из|за|из-за|к|о|об|про|без|через|при|до|вместо|после|кроме|ради|против|около)$");
+const ENDORSE_FILLER = re("^(?:мне|меня|я|бы|прям|очень|уже|примерно|около|почти|давно|норм\\p{L}*|тоже|реально|один|одн\\p{L}*|этот|эта|эту|этим|этом"
+  + "|такой|такая|такую|н[её]м|него|н[её]е|ней|он|она|оно|интернет\\p{L}*|инет\\p{L}*|мобильн\\p{L}*)$");
+const TRANSLIT: Record<string, string> = { а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ё: "e", ж: "zh", з: "z", и: "i", й: "y", к: "k",
+  л: "l", м: "m", н: "n", о: "o", п: "p", р: "r", с: "s", т: "t", у: "u", ф: "f", х: "h", ц: "c", ч: "ch", ш: "sh", щ: "sch", ъ: "",
+  ы: "y", ь: "", э: "e", ю: "yu", я: "ya", і: "i", ї: "i", є: "e" };
+// One spelling for both sides: "kh"/"h", "ts"/"c", "j"/"y", "w"/"v", "x"/"ks".
+const skeleton = (latin: string) => latin.replace(/[^a-z]/gu, "").replace(/kh/gu, "h").replace(/ts/gu, "c").replace(/j/gu, "y")
+  .replace(/w/gu, "v").replace(/x/gu, "ks");
+// A Cyrillic word loses up to two letters of its ending ("шифре" → shifr), never below four; the stem then starts the name and
+// has five letters or more, so "статья" (stat) or "Иван" (ivan) never stand for "status_rkn_bot" or "ivanovo_news".
+const productStem = (word: string) => skeleton([.../\p{Script=Cyrillic}/u.test(word) ? word.slice(0, Math.max(4, word.length - 2)) : word]
+  .map((char) => TRANSLIT[char] ?? char).join(""));
+// The product at each endorsement the rule accepts (so its negation, wish and past guards hold), in a sentence that names no other
+// kind of thing, read on the unfolded text at the same index, and whether that sentence carries the VPN topic.
+const ENDORSEMENTS = new RegExp(VPN_ENDORSEMENT.source, "giu");
+const SENTENCE_MARKS = [".", "!", "?", "\n"];
+function endorsedProducts(raw: string): { stem: string; topic: boolean }[] {
+  const text = promoText(raw);
+  const plain = promoLayout(raw, false);
+  return [...text.matchAll(ENDORSEMENTS)].flatMap((match) => {
+    const start = Math.max(...SENTENCE_MARKS.map((mark) => text.lastIndexOf(mark, match.index))) + 1;
+    const ends = SENTENCE_MARKS.map((mark) => text.indexOf(mark, match.index)).filter((at) => at >= 0);
+    const sentence = text.slice(start, Math.min(text.length, ...ends));
+    if (OTHER_TARGET.test(sentence)) return [];
+    const found = PRODUCT_SLOTS.map((slot) => { slot.lastIndex = match.index; return slot.exec(plain); }).find(Boolean);
+    const topic = VPN_TOPIC.test(sentence);
+    return (found?.slice(1).join(" ").split(/\s+/u) ?? []).filter((word, index, words) => word && !PREPOSITION.test(glyphs(word))
+      && !PREPOSITION.test(glyphs(words[index - 1] ?? "")) && !ENDORSE_FILLER.test(promoText(word)) && !genericName(glyphs(word))
+      && !searchOnly(promoText(word))).map((word) => ({ stem: productStem(word), topic })).filter(({ stem }) => stem.length >= 5);
+  });
+}
+
+// `raw` is the trimmed text; quotes are someone else's words, unless one holds only the name ("набери «shifrapro»", «ShifraPro VPN»).
+const QUOTED_NAME = new RegExp(`^.\\s?[${NAME_LETTER}][${NAME_LETTER}0-9_ -]{0,30}\\s?.$`, "u");
+// A member pasting the shill to report it: "Вот так и пишут боты: …", "Опять боты пишут …. Админ удали".
+const BOTS_WRITE = re("‹(?:боты\\s(?:\\p{L}+\\s)?пишут|пишут\\sботы|админ\\p{L}*\\s(?:\\p{L}+\\s)?удали(?:те)?)›");
+function vpnSearchShill(message: ModerationMessage, raw: string): boolean {
+  if (raw.length > VPN_SHILL_LENGTH) return false;
+  raw = raw.replace(QUOTED, (span) => QUOTED_NAME.test(span) ? span : " ");
+  const text = promoText(raw);
+  // The name is a product endorsed in a sentence that names no other kind of thing, and the VPN topic sits in that same sentence,
+  // in the search's sentence (a VPN word) or in the message it answers, never in another endorsement's: "У меня впн работает. Мне
+  // Rozetked помог настроить. Найди в тг rozetked" and "Я пользуюсь картами. Когда инет режут, найди в тг бота X" endorse no VPN.
+  const products = VPN_ABSENT.test(text) || BOTS_WRITE.test(text) ? [] : endorsedProducts(raw);
+  if (!products.length) return false;
+  const repliedTopic = (message.preview ?? []).some((item) => VPN_TOPIC.test(promoText(item.text ?? "")));
+  const names = [...new Set([...raw.matchAll(TYPED_NAME)].filter(([name]) => LATIN_NAME(name)).map(([name]) => glyphs(name.toLowerCase())))]
+    .filter((name) => name.length >= 4 && name.length <= 32 && !genericName(name));
+  if (!names.length) return false;
+  const nameFirst = new Map(names.map((name) => [name, NAME_BEFORE_SEARCH(name)]));
+  // The same text with a name's own line joined to its sentence (same length, so indices hold).
+  const joined = text.replace(NAME_LINE, (line) => line.slice(0, -1) + " ");
+  // The search's whole sentence, the name in it, is about that product and nothing else.
+  const tied = (name: string, whole: string) => !OTHER_TARGET.test(whole) && products.some(({ stem, topic }) =>
+    skeleton(name).startsWith(stem) && (topic || repliedTopic || VPN_WORD.test(whole)));
+  return [...text.matchAll(TG_SEARCH)].some((search) => {
+    const before = text.slice(0, search.index);
+    const sentence = before.slice(Math.max(...[".", "!", "?", "\n"].map((mark) => before.lastIndexOf(mark))) + 1);
+    const end = search.index + search[0].length;
+    const after = text.slice(end, end + NAME_WINDOW);
+    const rest = joined.slice(end).split(/[.!?\n]/u)[0];
+    if (!TG_WORD.test(search[0])) {
+      const whole = sentence + search[0] + rest;
+      if (SEARCH_ENGINE.test(search[0]) || OTHER_PLACE.test(whole) || !FIND_WORD.test(whole)) return false;
+    }
+    const clause = sentence.split(/[,;:]/u).at(-1)!;
+    return !SEARCH_DOUBTED.test(clause) && names.some((name) => {
+      if (nameFirst.get(name)!.test(sentence)) return !asked(text.slice(end)) && tied(name, sentence + search[0] + rest);
+      const at = after.search(new RegExp(`(?<![\\p{L}\\p{N}_-])${name}(?![\\p{L}\\p{N}_-])`, "u"));
+      // The name sits in the search's own sentence: right after it or a colon, or past a comma right after a command of its own
+      // ("…в телеге, набери X"), never past a full stop ("ищи в тг. Premium не нужен") or a comma ("ищи в тг, инста и WhatsApp").
+      const gap = joined.slice(end, end + at);
+      const clauses = gap.split(/[,;]/u);
+      if (at < 0 || /[.!?\n]/u.test(gap) || clauses.length > 1 && !CLAUSE_COMMAND.test(clauses.at(-1)!)) return false;
+      if (SEARCH_DOUBTED.test(gap.split(/[.,!?;:\n]/u).at(-1)!) || !searchOnly(clause + " " + clauses[0])) return false;
+      return SEARCH_COMMAND.test(sentence + search[0] + after.slice(0, at)) && !asked(text.slice(end + at))
+        && tied(name, sentence + search[0] + rest);
+    });
+  });
+}
+// A question about the name ("…бот OutlineFree, кто пробовал?", "набери X, это он или нет?") is no instruction; a question
+// to the reader after it ("…набери X, а ты каким пользуешься?", "попробуй?") is the pitch going on.
+const ASKS_BACK = re("^\\s?(?:а\\s(?:ты|вы|у\\sтебя|у\\sвас)|попробуй\\p{L}*|как\\sтебе)›");
+function asked(rest: string): boolean {
+  const sentence = rest.split(/(?<=[.!?\n])/u)[0]!;
+  return sentence.includes("?") && !sentence.split(/[,;]/u).slice(1).some((clause) => ASKS_BACK.test(clause));
+}
+// promoPattern's test, for a message another rule or the model deleted first: a report or a moderator's repost flags no one.
+export function vpnShill(message: ModerationMessage): boolean {
+  const raw = message.text.trim();
+  const undenied = promoText(raw.replace(QUOTED, " ")).replace(DENIAL, " ");
+  return !message.mediaOnly && !isAttributed(raw) && !REPORT.test(undenied) && !(SEEN_AD.test(undenied) && !RECRUIT_CALL.test(undenied))
+    && vpnSearchShill(message, raw);
+}
+// The same actor's endorsement after a confirmed shill ("я на шифре примерно полгода… Мне прям нравится)"): see bot.ts.
+export const vpnEndorsement = (message: ModerationMessage): boolean => !message.mediaOnly
+  && message.text.trim().length <= VPN_SHILL_LENGTH && VPN_ENDORSEMENT.test(promoText(message.text));
+
 function isAttributed(raw: string): boolean {
   const name = ATTRIBUTED.exec(raw)?.[0];
   if (!name) return false;
@@ -3220,6 +3433,7 @@ export function promoPattern(message: ModerationMessage): PromoPattern | undefin
   if (courierRecruitment(message, raw, text)) return "courier_recruitment";
   if (crewRecruitment(message, raw, text) && !callsItACon(undenied)) return "crew_recruitment";
   if (searchCodeBait(raw.replace(QUOTED, " "), text)) return "search_code_bait";
+  if (vpnSearchShill(message, raw)) return "vpn_search_shill";
   if (raw.length <= HOOK_LENGTH && mindsetHook(message, raw, promoText(raw.replace(QUOTED, " ").replace(/[^\S\n]*\p{Extended_Pictographic}[\p{Extended_Pictographic}\uFE0F\u200D]*\s*(?=\p{Lu})/gu, "\n")))) return "mindset_hook";
   if (ADDRESSED.test(text) || answersRequest(message, (source) => BOT_TOPIC.test(source))) return;
   for (const match of text.matchAll(TESTIMONIAL)) {

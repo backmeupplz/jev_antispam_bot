@@ -10,7 +10,7 @@ import { toModerationMessage } from "./message";
 import { EnrichmentBudget, TelegramPreviewCache, type PageRequest } from "./telegram-preview";
 import { PROFILE_TEXT_LIMIT, SenderProfileCache, personalChannelLocator } from "./profile";
 import { publicChannelUrl } from "./personal-posts";
-import { botSummon, carriesLink, moneyBait, oddJobOpener, PATTERN_MIN_SCORE, patternMinScore, promoPattern } from "./promo-patterns";
+import { botSummon, carriesLink, moneyBait, oddJobOpener, PATTERN_MIN_SCORE, patternMinScore, promoPattern, vpnEndorsement, vpnShill } from "./promo-patterns";
 import { BaitActors } from "./money-bait";
 import { guestBotCaller, GuestReplyLinks } from "./guest-bot";
 import { profileChannelFunnel } from "./profile-funnel";
@@ -69,6 +69,8 @@ export function registerBotHandlers(bot: Bot, {
   const baitActors = new BaitActors();
   // #634: actors whose bot-summon opener was confirmed in a chat; their next link or handle in the window goes too.
   const summonActors = new BaitActors();
+  // #1028: actors whose VPN search shill was confirmed in a chat; every endorsement of theirs in the window goes too.
+  const vpnShillActors = new BaitActors();
   // #668: what Jev deleted lately, so a (guest) bot's reply to it or for its actor goes too, and bot replies kept meanwhile.
   const guestReplies = new GuestReplyLinks();
   const deleteRights = new DeleteRightsChecks();
@@ -384,7 +386,8 @@ export function registerBotHandlers(bot: Bot, {
         : promoPattern(message) ?? (profileChannelFunnel(message, senderProfile) ? "profile_channel_funnel" : undefined)
           ?? (baitActors.flagged(ctx.chat.id, senderId) && oddJobOpener(message) ? "odd_job_linked" : undefined)
           // #634: the ad or "the chat moved" link a confirmed bot-summon opener announced.
-          ?? (summonActors.flagged(ctx.chat.id, senderId) && carriesLink(message) ? "bot_summon_linked" : undefined);
+          ?? (summonActors.flagged(ctx.chat.id, senderId) && carriesLink(message) ? "bot_summon_linked" : undefined)
+          ?? (vpnShillActors.flagged(ctx.chat.id, senderId) && vpnEndorsement(message) ? "vpn_shill_linked" : undefined);
       const patternDelete = pattern !== undefined && probability! >= patternMinScore(pattern);
       if (pattern) logger.info(JSON.stringify({
         event: "promo_pattern_detected", chatId: ctx.chat.id, messageId: ctx.msgId, isEdited, pattern,
@@ -429,6 +432,10 @@ export function registerBotHandlers(bot: Bot, {
       // #634: a confirmed bot-summon opener flags its actor for the ad that follows; a forwarded copy flags nobody.
       if (!mediaOnly && !message.isForwarded && (patternDelete || modelDelete || repeatDelete) && (pattern === "bot_summon" || botSummon(message))) {
         summonActors.flag(ctx.chat.id, senderId);
+      }
+      // #1028: a confirmed VPN search shill flags its actor for the endorsement that follows; a forwarded copy flags nobody.
+      if (!mediaOnly && !message.isForwarded && (patternDelete || modelDelete || repeatDelete) && (pattern === "vpn_search_shill" || vpnShill(message))) {
+        vpnShillActors.flag(ctx.chat.id, senderId);
       }
       if (oddJobIds.length) logger.info(JSON.stringify({
         event: "odd_job_linked", chatId: ctx.chat.id, messageId: ctx.msgId, isEdited, linkedMessageCount: oddJobIds.length,
