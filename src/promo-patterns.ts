@@ -29,6 +29,8 @@ import type { ModerationMessage } from "./spam";
 // #1028 adds the VPN search shill (`vpn_search_shill`): a first-person VPN endorsement naming the product only as a word to
 // type into Telegram search ("мне шифра подошла… набери shifrapro"); bot.ts deletes the same actor's next endorsement too
 // (`vpn_shill_linked`).
+// #1201 adds the channel tip (`channel_tip`): a private invite to a channel or group recommended or praised, with urgency about the
+// link or a "thank me later" call.
 export type PromoPattern =
   | "chat_moved_lure"
   | "side_gig_offer"
@@ -44,6 +46,7 @@ export type PromoPattern =
   | "crew_recruitment"
   | "search_code_bait"
   | "vpn_search_shill"
+  | "channel_tip"
   | "vpn_shill_linked"
   | "odd_job_linked"
   | "cjk_job_spam"
@@ -3439,6 +3442,100 @@ export function chatMovedLure(message: ModerationMessage): boolean {
   return links.some((link) => BOT_START_LINK.test(link)) || toNew && CHAT_MOVE_CALL.test(promoText(raw));
 }
 
+// #1201: the amount-free channel tip ("Ich kann es nur wärmstens empfehlen! Dieser Kanal war für mich unglaublich hilfreich. Schaut
+// rein, solange der Link noch funktioniert: https://t.me/+… Ihr werdet mir später noch danken!"), kept at 0.73. It needs a private
+// invite, a channel recommended or praised as helpful, and urgency about the link or a "thank me later" call. Members share their
+// own groups the same way ("Liebe Eltern, … unsere Klassengruppe … tretet bei, bevor der Link abläuft"), so a group needs both the
+// urgency and the call, and the member's own community ("unser", "our", "наш", "notre") is never a tip.
+export const CHANNEL_TIP_LENGTH = 600;
+const TIP_CHANNEL = any("‹(?:kanal|kanale|channel|канал\\p{L}*|chaine|canal)›");
+const TIP_GROUP = any("‹(?:gruppe|group|групп\\p{L}*|groupe)›");
+const TIP_OWN = any("‹(?:unser\\p{L}*|unsr\\p{L}*|our|ours|наш(?:[аеиу]|его|ему|ей|ем|ею|им|ими|их)?|notre|nos)›");
+// The tip speaks for the author alone ("ich kann es nur empfehlen", "helped me", "мне помог", "советую", "m'a aidé"); a member
+// passing on an institution's or a community's channel names it ("der Kanal der Fachschaft", "the school's channel", "канал УК",
+// "la chaîne de la mairie", "Liebe Eltern, …").
+const TIP_FIRST = any("‹(?:ich|mir|mich|mein\\p{L}*|i|me|my|i['’](?:m|ve|d|ll)|я|мне|меня|мой|мо[яеиюё]|моего|моей|рекомендую|советую|je|moi|ma|mon|mes|empfehle|highly recommend)›|‹[jm]['’](?=\\p{L})|‹kann (?:\\p{L}+ ){0,3}?nur empfehlen›");
+const TIP_INSTITUTION = any("‹(?:eltern|nachbar\\p{L}*|klassen\\p{L}*|(?:der|die|unsere?r?) klasse|klasse \\d|schul(?!d)\\p{L}*|kita|kindergarten|feuerwehr|bibliothek|lehrer\\p{L}*|stadt\\p{L}*|gemeinde|verein\\p{L}*|fachschaft|uni|universitat|konferenz|verwaltung|hausgruppe|haus\\p{L}*gruppe)›",
+  "‹(?:parents?|neighbou?r\\p{L}*|(?<!-)class(?:mates)?|school\\p{L}*|teacher\\p{L}*|kindergarten|daycare|city|council|conference|tenants?|association|university|library|campus|faculty|department)›",
+  "‹(?:родител\\p{L}*|сосед\\p{L}*|класс(?:а|е|у|ом|ы|ов)?›|школ(?:а|ы|е|у|ой|ам|ах|ами)›|школьн\\p{L}*|жильц\\p{L}*|учител\\p{L}*|руководител\\p{L}*|садик\\p{L}*|детск\\p{L}* сад\\p{L}*|управляющ\\p{L}*|ук›|тсж|кафедр\\p{L}*|факультет\\p{L}*|университет\\p{L}*|администраци\\p{L}*|конференци\\p{L}*|библиотек\\p{L}*)",
+  "‹(?:parents?|voisin\\p{L}*|classe|ecole|college|lycee|creche|mairie|ville|bde|association|asso|universite|fac|conference|bibliotheque)›");
+// Someone else's channel, named as theirs: "My cousin runs a channel…", "den Kanal von Anna", "Мой муж ведёт канал…", "la chaîne de mon
+// prof"; the tip praises the channel itself.
+// A relative or friend, as a stem.
+const KIN = "(?:муж\\p{L}*|жен[аыу]|сестр\\p{L}*|брат\\p{L}*|друг\\p{L}*|друзья|подруг\\p{L}*|мам\\p{L}*|пап\\p{L}*|сын\\p{L}*|доч\\p{L}*|кузен\\p{L}*|husband|wife|sister|brother|friends?|mom|mum|dad|son|daughter|cousin|uncle|aunt|mann|frau|schwester|bruder\\p{L}*|freund\\p{L}*|mutter|vater\\p{L}*|sohn\\p{L}*|tochter|cousin\\p{L}*|onkel\\p{L}*|tante|mari|femme|s(?:oe|œ)ur|frere|amie?s?|mere|pere|fils|fille|oncle)";
+const MY = "(?:мой|моя|мои|моей|моего|моих|my|mein\\p{L}*|mon|ma|mes)";
+const TIP_OWNER = any(
+  // "runs a channel", "ведёт свой канал", "betreibt diesen Kanal", "tient cette chaîne".
+  "‹(?:runs|ведет|ведёт|ведут|betreibt|tient) (?:a |the |this |that |his |her |their |my |этот |эту |свой |мой |einen |den |diesen |seinen |ihren |meinen |une |la |cette |ce |sa |son |ma |mon )?(?:kanal|channel|канал|chaine|canal)›",
+  "‹(?:channel|kanal|chaine|canal) (?:is )?(?:run|ran) by (?:my|his|her|their|a friend)›",
+  // A relative or friend running or having it, on either side of the verb: "Мой муж ведёт…", "Канал ведёт моя сестра", "My friend
+  // runs…", "Meine Schwester hat einen Kanal", "Ma sœur a une chaîne"; or as its owner: "канал моей сестры", "my sister's channel".
+  `‹${MY} (?:\\p{L}+ )?${KIN} (?:\\p{L}+ )?(?:ведет|ведёт|ведут|runs|betreibt|tient)›`,
+  // Started or has one: the channel is the object ("Мой брат завёл канал", "Meine Schwester hat einen Kanal", "Ma sœur a une chaîne"),
+  // not "My friend has made 10k with this channel" or "Ma femme a gagné…".
+  `‹${MY} (?:\\p{L}+ )?${KIN} (?:\\p{L}+ )?(?:завел\\p{L}*|завёл|создал\\p{L}*|started|created|has|hat|a(?= (?:une?|sa|son) )) (?:a |an |his |her |their |own |einen |eigenen |seinen |ihren |une |un |sa |son |свой |собственный )*(?:\\p{L}+ )?(?:kanal|channel|канал|chaine|canal)›`,
+  `‹(?:ведет|ведёт|ведут|runs|betreibt|tient) ${MY} (?:\\p{L}+ )?${KIN}›`,
+  `‹(?:kanal|channel|канал\\p{L}*|chaine|canal) (?:von |of |de )?${MY} ${KIN}›|‹my ${KIN}['’]s (?:channel|group)›`,
+  "‹(?:kanal|channel|chaine|canal) (?:von|vom|of|by|de|du|d['’]) ?(?:mon|ma|mes|ton|ta|son|sa|notre|votre|leur|my|his|her|their|mein\\p{L}*|sein\\p{L}*|ihr\\p{L}*)›");
+// …or by a name: "the channel of Mark", "la chaîne de Marie" (read on the raw text, so the name keeps its capital). Not German,
+// where every noun is capitalised ("den Kanal von Herzen empfehlen").
+const TIP_OWNER_NAME = /(?<![\p{L}\p{N}])(?:[Cc]hannel|[Cc]haîne|[Cc]anal) (?:of|by|de|d['’]) ?\p{Lu}\p{Ll}+/u;
+const TIP_PRAISE_SOURCE = "‹(?:empfehl\\p{L}*|recommend\\p{L}*|рекоменд\\p{L}*|совет(?:ую|уем)›|recommand\\p{L}*|hilfreich|geholfen|helpful|helped|changed everything|game changer|changed my life|leben verandert|изменил\\p{L}* (?:мою )?жизнь|change ma vie|полезн\\p{L}*|помог\\p{L}*|aide|utile)";
+const TIP_PRAISE = re(TIP_PRAISE_SOURCE);
+// Praise denied warns the reader off ("Ich kann diesen Kanal nicht empfehlen", "it never helped me", "Не рекомендую", "Je ne
+// recommande pas", "ne m'a pas aidé"). Only filler words may stand between ("do not at all recommend", "nicht zu empfehlen"), so
+// "nicht nur hilfreich", "nicht genug empfehlen", "don't miss this helpful channel", "pas mal utile" "je ne peux que recommander"
+// and "Verpasst nicht diesen hilfreichen Kanal" still praise, and so do "can't recommend it highly enough", "cannot recommend it more 🙏" and "не могу не рекомендовать".
+const TIP_DENIER = "(?<!‹verpass\\p{L}* )nicht|kein\\p{L}*|nie|niemals|niemand\\p{L}*|not|never|can['’]?t|cannot|won['’]?t|wouldn['’]?t|don['’]?t|doesn['’]?t|didn['’]?t|(?:has|have)n['’]?t been|(?:was|is|has|have|could|are)n['’]?t|(?<!‹(?:могу|можем|может) )не|никому|никак|pas|jamais|personne|wenig|null|nothing|nichts|ничем|rien|hardly";
+const TIP_FILLER = "(?:very|so|sehr|besonders|очень|особо|tres|this|that|it|at|all|ever|really|personally|mehr|anyone|anybody|you|to|diesen|diese|dieses|den|die|das|es|zu|euch|wirklich|auf|keinen|fall|jemandem|ihn|этот|эту|это|его|вообще|вам|тебе|ce|cette|vraiment|vous|te|le|la|du|tout)";
+const TIP_DENIED = re(`‹(?:${TIP_DENIER}) (?:${TIP_FILLER} ){0,2}${TIP_PRAISE_SOURCE}(?!(?: \\p{L}+){0,4} (?:enough|genug|assez|(?<!‹any )more)›)|‹ne (?:(?:le|la|les|vous|te|lui) )?${TIP_PRAISE_SOURCE} (?:vraiment )?(?:pas|plus|jamais|(?:\\p{L}+ ){0,3}?a personne)›`, "giu");
+// A warning tells the reader to leave, avoid, not join or block the channel, worded with a positive verb ("I recommend leaving this
+// channel while you can", "Рекомендую не вступать…, пока не поздно", "Ich empfehle, auszutreten", "Je vous recommande de quitter…").
+// "Leaving this channel here" is the tip's own opener, and "помог выйти на доход" no exit.
+const TIP_LEAVE = any("‹(?:leave|leaving|left) (?:this |the |that )?(?:channel|group)(?! here)|‹(?:leave|get out|run) while|‹stay(?:ing)? away|‹steer\\p{L}* clear|‹ignor\\p{L}*|‹skip(?:ping)? (?:it|this)›|‹avoid\\p{L}*|‹unsubscrib\\p{L}*",
+  "‹(?:not|don['’]?t|never) (?:to )?(?:join|joining|subscrib\\p{L}*|click\\p{L}*)›|‹(?:block|blocking|mute|muting|report|reporting) (?:this|the|that) (?:channel|group)›",
+  "‹(?:выйдите|выходите|выходи|отпиш\\p{L}*|подальше|обход\\p{L}*|избега\\p{L}*|бегите|заблок\\p{L}*|блокир\\p{L}*)›|‹выйти из (?:\\p{L}+ )?(?:канал|групп|чат)",
+  "‹не (?:вступа\\p{L}*|подписыва\\p{L}*|заходи\\p{L}*|переходи\\p{L}*|жми\\p{L}*|нажима\\p{L}*|открыва\\p{L}*)|‹игнор\\p{L}*",
+  // "советую не открывать", "рекомендую вам не …": advice not to do something, unlike "рекомендую не пропустить/не упустить".
+  "‹(?:рекоменд\\p{L}*|совет(?:ую|уем))(?: \\p{L}+)? не (?!пропуст|упуст|пожале|откладыва)\\p{L}+(?:ть|ться|ти)›",
+  "‹(?:meide\\p{L}*|austret\\p{L}*|auszutreten|tretet (?:\\p{L}+ ){0,3}?aus›|fernhalten|haltet euch (?:\\p{L}+ )?fern|finger weg|verlasst (?:den|die|diesen|diese)›|blockier\\p{L}*|blocken)|‹(?:kanal|gruppe|link) (?:zu )?melden›|‹nicht (?:zu )?(?:beizutreten|beitreten|abonnieren|klicken|anklicken)›",
+  "‹(?:quitter|quittez|eviter|evitez|fuir|fuyez|desabonn\\p{L}*|bloque[rz]?|signale[rz])›|‹ne pas (?:rejoindre|cliquer|s['’]?abonner|vous abonner)›");
+const LINK_WORD = "(?:der |the |le )?(?:link|lien|ссылк\\p{L}*|einladung|invite)";
+const TIP_URGENCY = any(
+  `‹(?:solange|bevor) (?:${LINK_WORD}|es|er) (?:noch )?(?:funktioniert|geht|gultig|aktiv|ablauft|verfallt|geloscht|weg)`,
+  `‹(?:while|before) ${LINK_WORD} (?:still )?(?:works|is (?:still )?(?:active|valid|live|up)|lasts|expires|dies|gets (?:deleted|removed)|is (?:deleted|removed))|‹while you can›|‹(?:the )?link (?:will )?(?:expires?|dies|stops working) soon[,.!]? (?:so )?(?:join|get in|hurry|subscribe)›|‹before (?:it|they)['’]?s? (?:is |are )?(?:gone|closed|deleted|removed)›`,
+  `‹пока ${LINK_WORD} (?:ещ[её] )?(?:работает|активна|действует|жива|не сгорела|не удалили)|‹пока не (?:удалили|закрыли|сгорела|поздно)›|‹ссылка скоро (?:перестанет работать|сгорит|удалится)[,.!]? (?:успе\\p{L}*|заходите|вступайте|переходите|подписывайтесь|залетайте|жми\\p{L}*|скорее)`,
+  `‹(?:tant que|avant que) ${LINK_WORD} (?:fonctionne|marche|est (?:encore )?(?:actif|valide)|expire|ne (?:soit|sera) supprime)|‹tant qu['’]il est encore temps›`);
+const THANK_LATER = any("‹(?:ihr werdet|du wirst|sie werden) mir (?:spater )?(?:noch )?(?:danken|dankbar sein)›|‹(?:ihr werdet|du wirst) es mir (?:spater )?(?:noch )?danken›|‹dankt mir spater›", "‹thank me later›",
+  "‹(?:потом|позже) (?:скажете|скажешь) (?:мне )?спасибо|‹спасибо (?:мне )?(?:потом|позже) (?:скажете|скажешь)|‹(?:потом|позже) спасибо (?:мне )?(?:скажете|скажешь)|‹спасибо (?:мне )?(?:скажете|скажешь) (?:потом|позже)",
+  "‹(?:remerciez-moi|me remercier(?:ez|as)?) (?:plus tard|ensuite|apres)|‹(?:vous|tu) me remercier(?:ez|as)›");
+// "Du hast nach einem Kanal gefragt: …", "Tu as demandé une chaîne : …" answer a request, like ADDRESSED in Russian and English.
+const TIP_ASKED = any("‹(?:du hast|ihr habt|sie haben) (?:\\p{L}+ ){0,3}?gefragt›|‹(?:tu as|vous avez|tu m['’]as|vous m['’]avez) demande›");
+function channelTip(message: ModerationMessage, raw: string, text: string): boolean {
+  if (raw.length > CHANNEL_TIP_LENGTH) return false;
+  const links = [raw, ...message.embeddedLinks, ...(message.inlineButtons ?? []).map((button) => button.url)];
+  if (!links.some((link) => PRIVATE_INVITE.test(link))) return false;
+  // A member asking about the paste ("Kennt das jemand? …") talks about it; the tip asks nothing. A reply to another member answers
+  // them ("Kennt jemand einen guten Kanal?", "Wo findet ihr Wohnungen in Berlin?"), and "ты просил канал…" is a requested answer;
+  // a bot that answers members with a tip is left to the model.
+  // Read without links and handles, so a link's own text ("t.me/…", "?utm=…", "#school") is no word or question.
+  const words = promoText(raw.replace(HANDLES, " "));
+  if (relaysAd(raw, text) || sentences(words).some(isQuestion) || TIP_OWN.test(words) || ADDRESSED.test(text) || TIP_ASKED.test(text)
+    || repliesToMember(message)) return false;
+  if (!TIP_PRAISE.test(words.replace(TIP_DENIED, " ")) || TIP_LEAVE.test(words) || !TIP_FIRST.test(words) || TIP_INSTITUTION.test(words) || TIP_OWNER.test(words)
+    || TIP_OWNER_NAME.test(raw.replace(HANDLES, " "))) return false;
+  if (TIP_CHANNEL.test(words)) return TIP_URGENCY.test(words) || THANK_LATER.test(words);
+  return TIP_GROUP.test(words) && TIP_URGENCY.test(words) && THANK_LATER.test(words);
+}
+
+// #1201: a member relaying an ad rather than posting it: a reposted author, a report, a warning, a victim's story or talk about
+// such posts, in any language the rules read. `text` is the quote-free normalized text.
+function relaysAd(raw: string, text: string): boolean {
+  const undenied = text.replace(DENIAL, " ");
+  return isAttributed(raw) || REPORT.test(undenied) || SEEN_AD.test(undenied) || VICTIM.test(undenied) || VICTIM_FR_DE.test(undenied)
+    || warnedLead(undenied) || ABOUT_ADS.test(text) || ABOUT_ADS_FR_DE.test(text);
+}
+
 export function promoPattern(message: ModerationMessage): PromoPattern | undefined {
   if (message.mediaOnly) return;
   if (botSummon(message)) return "bot_summon";
@@ -3468,6 +3565,7 @@ export function promoPattern(message: ModerationMessage): PromoPattern | undefin
   if (crewRecruitment(message, raw, text) && !callsItACon(undenied)) return "crew_recruitment";
   if (searchCodeBait(raw.replace(QUOTED, " "), text)) return "search_code_bait";
   if (vpnSearchShill(message, raw)) return "vpn_search_shill";
+  if (channelTip(message, raw.replace(QUOTED, " "), text)) return "channel_tip";
   if (raw.length <= HOOK_LENGTH && mindsetHook(message, raw, promoText(raw.replace(QUOTED, " ").replace(/[^\S\n]*\p{Extended_Pictographic}[\p{Extended_Pictographic}\uFE0F\u200D]*\s*(?=\p{Lu})/gu, "\n")))) return "mindset_hook";
   if (ADDRESSED.test(text) || answersRequest(message, (source) => BOT_TOPIC.test(source))) return;
   for (const match of text.matchAll(TESTIMONIAL)) {

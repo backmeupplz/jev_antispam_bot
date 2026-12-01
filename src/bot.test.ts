@@ -3523,3 +3523,16 @@ test("a media-only album item deleted on its sender's profile leaves the album's
   expect(h.deletes()).not.toContain(captioned);
   await h.stats.stop();
 });
+
+import { channelTipIncident } from "./fixtures/channel-tip";
+
+// #1201: the German channel tip at its live score (0.7306, under the 0.80 gate) goes as `channel_tip`; a warning pasting it stays.
+test("#1201 the channel tip is deleted through the handler; a warning pasting it stays", async () => {
+  const h = harness();
+  h.setAnswer(keepAt(0.7306));
+  await h.send({ text: channelTipIncident });
+  await h.send({ from: { ...user, id: 61 }, text: `Vorsicht, das kursiert gerade in mehreren Gruppen: ${channelTipIncident}` });
+  expect(deleted(h)).toEqual([[group.id, 1]]);
+  expect(h.logs.filter((log) => log.event === "spam_deleted").map((log) => log.rule)).toEqual(["channel_tip"]);
+  await h.stats.stop();
+});

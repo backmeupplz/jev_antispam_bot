@@ -27,7 +27,7 @@ import {
 } from "./fixtures/cjk-job-spam";
 import {
   botSummon, carriesLink, chatMovedLure, CJK_MENTION_MIN_SCORE, COURIER_LENGTH, CREW_LENGTH, CREW_MAX_PAY, CREW_MIN_PAY, cjkJobSpam, moneyBait, oddJobOpener, PATTERN_MIN_SCORE, patternMinScore, promoPattern,
-  promoText, SEARCH_CODE_LENGTH, VPN_SHILL_LENGTH, vpnEndorsement, vpnShill,
+  promoText, CHANNEL_TIP_LENGTH, SEARCH_CODE_LENGTH, VPN_SHILL_LENGTH, vpnEndorsement, vpnShill,
 } from "./promo-patterns";
 import { vpnShillAds, vpnShillControls, vpnShillFollowUp, vpnShillFollowUps, vpnShillIncident, vpnShillPartner, vpnShillQuestion,
   vpnShillReplyAds, vpnShillReplyControls, vpnShillReplyTopics, vpnShillUntiedReply, vpnShillProductControls, vpnShillProductSources,
@@ -37,6 +37,7 @@ import { intimateAlbumAds, intimateAlbumControls, intimateAlbumIncident } from "
 import type { ModerationMessage } from "./spam";
 import { crewRecruitmentAds, crewRecruitmentControls, crewRecruitmentIncident } from "./fixtures/crew-recruitment";
 import { courierRecruitmentAds, courierRecruitmentAnswer, courierRecruitmentControls, courierRecruitmentIncident, courierRecruitmentRequest, courierRecruitmentReview2Ads, courierRecruitmentReview2Controls, courierRecruitmentReview3Ads, courierRecruitmentReview3Controls, courierRecruitmentReview4Ads, courierRecruitmentReview4Controls, courierRecruitmentReview5Controls, courierRecruitmentReview6Ads, courierRecruitmentReview6Controls, courierRecruitmentReview7Ads, courierRecruitmentReview7Controls, courierRecruitmentReview8Ads, courierRecruitmentReview8Controls, courierRecruitmentReview9Ads, courierRecruitmentReview9Controls, courierRecruitmentReviewAds, courierRecruitmentReviewControls } from "./fixtures/courier-recruitment";
+import { channelTipAds, channelTipControls, channelTipIncident, channelTipLeaveAds, channelTipLeaveControls, channelTipModelAds, channelTipRequests, channelTipReview2Ads, channelTipReview2Controls, channelTipReview3Ads, channelTipReview3Controls, channelTipReview4Ads, channelTipReview4Controls, channelTipReview5Ads, channelTipReview5Controls, channelTipReview6Ads, channelTipReview6Controls, channelTipResiduals, channelTipReviewAds, channelTipReviewControls } from "./fixtures/channel-tip";
 import { chatMovedControls, chatMovedFamily, chatMovedHidden, chatMovedIncident, chatMovedLink, guestSummon } from "./fixtures/chat-moved-lure";
 
 // Best of 3 runs: a cold first call (regex compilation, JIT) or a busy CI runner can exceed a bound once,
@@ -990,4 +991,51 @@ test("#1093 the intimate-album bait needs a link: with nothing to open it stays 
 test("#1093 everyday albums, food, phone leaks and reports never match, also with a hidden link or a URL button", () => {
   expect(intimateAlbumControls.flatMap((text) => [{}, ...albumLinks].map((patch) => [text, promoPattern(albumWith(text, patch))]))
     .filter(([, pattern]) => pattern)).toEqual([]);
+});
+
+test("#1201 the German channel tip matches standalone, as a channel-post comment and forwarded", () => {
+  for (const patch of [{}, channelReply, { isForwarded: true }]) expect(promoPattern(plain(channelTipIncident, patch))).toBe("channel_tip");
+});
+
+test.each([...channelTipAds, ...channelTipReviewAds, ...channelTipReview2Ads, ...channelTipReview3Ads, ...channelTipReview4Ads, ...channelTipReview5Ads, ...channelTipReview6Ads, ...channelTipLeaveAds])("#1201 channel tip variant matches: %s", (text) => {
+  expect(promoPattern(plain(text))).toBe("channel_tip");
+});
+
+test("#1201 channel tip controls never match: warnings, public channels, questions, a member's own group link", () => {
+  expect([...channelTipControls, ...channelTipReviewControls, ...channelTipReview2Controls, ...channelTipReview3Controls, ...channelTipReview4Controls, ...channelTipReview5Controls, ...channelTipReview6Controls, ...channelTipLeaveControls]
+    .filter((text) => promoPattern(plain(text)) || promoPattern(plain(text, { isForwarded: true })))).toEqual([]);
+});
+
+test("#1201 a group tip with urgency alone is left to the model", () => {
+  expect(channelTipModelAds.map((text) => promoPattern(plain(text)))).toEqual([undefined]);
+});
+
+test("#1201 accepted residual: a member's tip for a named person's German channel matches", () => {
+  expect(channelTipResiduals.map((text) => promoPattern(plain(text)))).toEqual(["channel_tip"]);
+});
+
+test("#1201 a channel recommended in answer to a member's request is a requested answer", () => {
+  for (const [request, answer] of channelTipRequests) {
+    expect(promoPattern(plain(answer, memberReply(request)))).toBeUndefined();
+    expect(promoPattern(plain(answer))).toBe("channel_tip");
+  }
+  expect(promoPattern(plain(`You asked for a channel. ${channelTipAds[4]}`))).toBeUndefined();
+  expect(promoPattern(plain(`Ты просил канал. ${channelTipAds[6]}`))).toBeUndefined();
+  expect(promoPattern(plain(`Du hast nach einem Kanal gefragt: ${channelTipIncident}`))).toBeUndefined();
+});
+
+test("#1201 a channel tip in reply to a member's message answers them, also when they asked no request word", () => {
+  const tip = "Mir hat dieser Kanal bei der Wohnungssuche unglaublich geholfen, schaut rein solange der Link noch funktioniert: https://t.me/+Qx7LmN2pRs8kZTFi";
+  expect(promoPattern(plain(tip))).toBe("channel_tip");
+  expect(promoPattern(plain(tip, memberReply("Where do you guys find apartments in Berlin?")))).toBeUndefined();
+  expect(promoPattern(plain(tip, channelReply))).toBe("channel_tip");
+});
+
+test("#1201 the channel tip needs a private invite, in the text, a hidden link or a button", () => {
+  const bare = channelTipIncident.replace(/https:\/\/t\.me\/\+\S+/u, "hier");
+  expect(promoPattern(plain(bare))).toBeUndefined();
+  expect(promoPattern(plain(channelTipIncident.replace(/https:\/\/t\.me\/\+\S+/u, "https://t.me/tagesschau")))).toBeUndefined();
+  expect(promoPattern(plain(bare, { embeddedLinks: ["https://t.me/+Qx7LmN2pRs8kZTFi"] }))).toBe("channel_tip");
+  expect(promoPattern(plain(bare, { inlineButtons: [{ kind: "url", text: "Beitreten", url: "https://t.me/joinchat/Qx7LmN2pRs8kZTFi" }] }))).toBe("channel_tip");
+  expect(promoPattern(plain(`${channelTipIncident} ${"x".repeat(CHANNEL_TIP_LENGTH)}`))).toBeUndefined();
 });
