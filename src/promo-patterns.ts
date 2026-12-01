@@ -53,15 +53,18 @@ export type PromoPattern =
   | "cjk_job_mention"
   | "bot_summon"
   | "bot_summon_linked"
-  | "profile_channel_funnel";
+  | "profile_channel_funnel"
+  | "known_spam_copy";
 // A match deletes only when the model sees some spam signal too: under this
 // score the model is confident the post is benign and the rule stays silent.
 export const PATTERN_MIN_SCORE = 0.2;
 // #634: a Chinese offer line ending on a bare @mention ("兼职日结 @x") is an ad or a remark to a friend ("兼职太累 @x"), so it
 // needs the model halfway there; the Nov 12 incident scored 0.68–0.88 and real ones of this shape in the Oct capture score ≥ 0.8.
 export const CJK_MENTION_MIN_SCORE = 0.5;
+// #1219: the same text as spam the model confirmed on its own goes when the model is halfway there with this sender's context.
+export const KNOWN_COPY_MIN_SCORE = 0.5;
 export const patternMinScore = (pattern: PromoPattern): number =>
-  pattern === "cjk_job_mention" ? CJK_MENTION_MIN_SCORE : PATTERN_MIN_SCORE;
+  pattern === "cjk_job_mention" ? CJK_MENTION_MIN_SCORE : pattern === "known_spam_copy" ? KNOWN_COPY_MIN_SCORE : PATTERN_MIN_SCORE;
 
 // Lookalike letters fold to one form in both the text and the patterns, so a
 // swapped Latin/Cyrillic letter matches either way.

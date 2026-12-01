@@ -23,6 +23,7 @@ import {
   type SpamAssessment,
 } from "./spam";
 import { AsyncStatsBuffer, type StatsBatch } from "./stats";
+import { signalsAd } from "./fixtures/known-spam";
 import { heartFixtures, heartTitle, heartSource } from "./fixtures/heart-profile";
 import { mediaFixtures, mediaMessage, mediaUpdate, mediaProfile, mediaCampaign } from "./fixtures/media-profile";
 import { channelPosts, repeatControls, repeatedOffer } from "./fixtures/repeat-campaign";
@@ -3521,6 +3522,88 @@ test("a media-only album item deleted on its sender's profile leaves the album's
   await h.send(albumPhoto("a1"));
   expect(h.classifications).toHaveLength(3);
   expect(h.deletes()).not.toContain(captioned);
+  await h.stats.stop();
+});
+
+// #1219: the same text as spam the model confirmed on its own goes from any account in any chat once the model is halfway there, also
+// when that account's history lowered the score. A warning that pastes it, a forward and a copy under the floor stay.
+test("#1219 the same text as spam the model confirmed on its own goes from another account in another chat", async () => {
+  const h = harness(undefined, async () => ({ status: 200, headers: { "content-type": "text/html" }, body: destinationHtml }));
+  const other = (id: number) => ({ ...user, id });
+  h.setAnswer(assessment(true));
+  await h.send({ text: signalsAd });
+  h.setAnswer(keepAt(0.1));
+  await h.send({ chat: groupB, from: other(35), text: "Hat jemand noch einen Fahrradanhänger zu verleihen?" });
+  h.setAnswer(keepAt(0.62));
+  const copy = await h.send({ chat: groupB, from: other(31), text: signalsAd });
+  const known = await h.send({ chat: groupB, from: other(35), text: signalsAd.toUpperCase() });
+  // Another invite is another text: a clone of a member's group behind a member's words must not make their post a copy.
+  const rotated = await h.send({ chat: groupB, from: other(36), text: signalsAd.replace("Qx7LmN2pRs8kZTFi", "Zq81mVt0LkWe33aB") });
+  const warning = await h.send({ chat: groupC, from: other(32), text: `Vorsicht, Spam: ${signalsAd}` });
+  const forward = await h.send({ chat: groupC, from: other(33), text: signalsAd, forward_origin: { type: "user", sender_user: forwardedUser, date: 1 } });
+  // A reply to the ad holds it in its preview, not in its own text.
+  const reply = await h.send({ chat: groupC, from: other(37), text: "Is this legit? Got it from three accounts today.",
+    reply_to_message: { message_id: 900, date: 1, chat: groupC, from: other(38), text: signalsAd } });
+  // A bare paste of the ad, with no word of its own, goes as a reply too.
+  const pasted = await h.send({ chat: groupC, from: other(39), text: signalsAd,
+    reply_to_message: { message_id: 901, date: 1, chat: groupC, from: other(38), text: "Who keeps posting this?" } });
+  h.setAnswer(keepAt(0.49));
+  const floor = await h.send({ chat: groupC, from: other(34), text: signalsAd });
+  expect(deleted(h)).toEqual([[group.id, 1], [groupB.id, copy], [groupB.id, known], [groupC.id, pasted]]);
+  expect([rotated, warning, forward, reply].every((id) => !h.deletes().includes(id))).toBe(true);
+  expect(h.classifications.find((c) => c.message.text === signalsAd.toUpperCase())?.recent).toHaveLength(1);
+  expect(h.logs.filter((log) => log.event === "promo_pattern_detected").map((log) => [log.messageId, log.pattern, log.decision]))
+    .toEqual([[copy, "known_spam_copy", "pattern_delete"], [known, "known_spam_copy", "pattern_delete"], [pasted, "known_spam_copy", "pattern_delete"],
+      [floor, "known_spam_copy", "keep"]]);
+  expect(h.logs.filter((log) => log.event === "spam_deleted").map((log) => [log.messageId, log.rule]))
+    .toEqual([[1, "model"], [copy, "known_spam_copy"], [known, "known_spam_copy"], [pasted, "known_spam_copy"]]);
+  expect(h.logs.filter((log) => log.event === "known_spam_remembered").map((log) => log.messageId)).toEqual([1]);
+  expect(JSON.stringify(h.logs)).not.toContain("professional trader");
+  await h.stats.stop();
+});
+
+// Each case: what else the model saw, or how the text came, when it deleted the tip, so its text is not remembered.
+const notOnItsOwn: [string, (h: ReturnType<typeof harness>) => Promise<Record<string, unknown>>][] = [
+  ["the sender's earlier message", async (h) => { h.setAnswer(keepAt(0.1)); await h.send({ text: "Guten Morgen zusammen!" }); h.setAnswer(assessment(true)); return {}; }],
+  ["the sender's bio", async (h) => { h.setProfileMetadata({ id: user.id, type: "private", first_name: "private", accent_color_id: 0, max_reaction_count: 1,
+    accepted_gift_types: {}, bio: "Mama von zwei Kindern" }); return {}; }],
+  ["a reply preview", async () => ({ reply_to_message: { message_id: 900, date: 1, chat: group, from: { ...user, id: 77 }, text: "Kennt jemand gute Kanäle?" } })],
+  ["a hidden link", async () => ({ entities: [{ type: "text_link", offset: 0, length: 3, url: "https://example.com/x" }] })],
+  ["a URL button", async () => ({ reply_markup: { inline_keyboard: [[{ text: "Beitreten", url: "https://example.com/x" }]] } })],
+  ["a forward", async () => ({ forward_origin: { type: "user", sender_user: forwardedUser, date: 1 } })],
+  ["a quote from another chat", async () => ({ external_reply: { origin: { type: "channel", chat: channel, message_id: 900, date: 1 }, chat: channel,
+    message_id: 900 }, quote: { text: "Kanäle", position: 0 } })],
+  ["the sender's personal channel", async (h) => { h.setProfileMetadata({ id: user.id, type: "private", first_name: "private", accent_color_id: 0,
+    max_reaction_count: 1, accepted_gift_types: {}, personal_chat: personalChannel }); return {}; }],
+];
+test.each(notOnItsOwn)("#1219 a model delete that also saw %s is not remembered", async (_, setup) => {
+  const h = harness();
+  h.setAnswer(assessment(true));
+  const patch = await setup(h);
+  const ad = await h.send({ text: signalsAd, ...patch });
+  h.setAnswer(keepAt(0.62));
+  await h.send({ chat: groupB, from: { ...user, id: 51 }, text: signalsAd });
+  expect(deleted(h)).toEqual([[group.id, ad]]);
+  expect(h.logs.some((log) => log.event === "known_spam_remembered")).toBe(false);
+  await h.stats.stop();
+});
+
+test("#1219 a copy match is not remembered", async () => {
+  const h = harness();
+  const other = (id: number) => ({ ...user, id });
+  h.setAnswer(assessment(true));
+  await h.send({ chat: groupC, from: other(52), text: signalsAd });
+  h.setAnswer(keepAt(0.62));
+  setSystemTime(new Date(Date.now() + 12 * 3_600_000));
+  try {
+    const copy = await h.send({ chat: groupB, from: other(53), text: signalsAd });
+    // Once the confirmed text expires, a copy of the copy is left to the model.
+    setSystemTime(new Date(Date.now() + 13 * 3_600_000));
+    const later = await h.send({ chat: groupB, from: other(54), text: signalsAd });
+    expect(deleted(h)).toEqual([[groupC.id, 1], [groupB.id, copy]]);
+    expect(later).toBe(copy + 1);
+  } finally { setSystemTime(); }
+  expect(h.logs.filter((log) => log.event === "known_spam_remembered").map((log) => log.messageId)).toEqual([1]);
   await h.stats.stop();
 });
 

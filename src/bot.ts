@@ -14,6 +14,7 @@ import { publicChannelUrl } from "./personal-posts";
 import { botSummon, carriesLink, moneyBait, oddJobOpener, PATTERN_MIN_SCORE, patternMinScore, promoPattern, vpnEndorsement, vpnShill } from "./promo-patterns";
 import { BaitActors } from "./money-bait";
 import { guestBotCaller, GuestReplyLinks } from "./guest-bot";
+import { KnownSpam } from "./known-spam";
 import { profileChannelFunnel } from "./profile-funnel";
 import { ClassifierRequestError, CONTEXT_LINK_THRESHOLD, type JevSpamClassifier, type SpamAssessment } from "./spam";
 import { classifyWithRetries, retryableClassification } from "./classifier-resilience";
@@ -72,6 +73,8 @@ export function registerBotHandlers(bot: Bot, {
   const summonActors = new BaitActors();
   // #1028: actors whose VPN search shill was confirmed in a chat; every endorsement of theirs in the window goes too.
   const vpnShillActors = new BaitActors();
+  // #1219: texts the model confirmed as spam on their own lately; the same text from any actor in any chat goes too.
+  const knownSpam = new KnownSpam();
   // #668: what Jev deleted lately, so a (guest) bot's reply to it or for its actor goes too, and bot replies kept meanwhile.
   const guestReplies = new GuestReplyLinks();
   // #1096: album items Jev kept, and albums whose captioned item it deleted, so the album's other items go too.
@@ -342,6 +345,11 @@ export function registerBotHandlers(bot: Bot, {
       if (fingerprint && assessment?.model === model && confirmedSpam(assessment, spamThreshold)) {
         try { await spamCache!.seed(fingerprint); } catch (error) { logFailure("spam_cache_seed_failed", error, ctx.chat.id, ctx.msgId); }
       }
+      // #1219: only a fresh model verdict on the text alone is remembered: no earlier messages of the sender, no bio or personal channel,
+      // no reply or quote, no hidden links or buttons, not forwarded.
+      if (assessment?.model === model && confirmedSpam(assessment, spamThreshold) && !mediaOnly && !message.isForwarded
+        && !recentMessages.length && !senderProfile && !message.preview?.length && !message.embeddedLinks.length && !message.inlineButtons?.length
+        && knownSpam.remember(message)) logger.info(JSON.stringify({ event: "known_spam_remembered", chatId: ctx.chat.id, messageId: ctx.msgId }));
 
       if (albumLinked) logger.info(JSON.stringify({
         event: "album_linked", chatId: ctx.chat.id, messageId: ctx.msgId, isEdited: "edited_message" in ctx.update, decision: "delete",
@@ -398,7 +406,9 @@ export function registerBotHandlers(bot: Bot, {
           ?? (baitActors.flagged(ctx.chat.id, senderId) && oddJobOpener(message) ? "odd_job_linked" : undefined)
           // #634: the ad or "the chat moved" link a confirmed bot-summon opener announced.
           ?? (summonActors.flagged(ctx.chat.id, senderId) && carriesLink(message) ? "bot_summon_linked" : undefined)
-          ?? (vpnShillActors.flagged(ctx.chat.id, senderId) && vpnEndorsement(message) ? "vpn_shill_linked" : undefined);
+          ?? (vpnShillActors.flagged(ctx.chat.id, senderId) && vpnEndorsement(message) ? "vpn_shill_linked" : undefined)
+          // #1219: the same text as spam the model confirmed on its own, from any actor in any chat; a forward is often a warning.
+          ?? (!message.isForwarded && knownSpam.copies(message) ? "known_spam_copy" : undefined);
       const patternDelete = pattern !== undefined && probability! >= patternMinScore(pattern);
       if (pattern) logger.info(JSON.stringify({
         event: "promo_pattern_detected", chatId: ctx.chat.id, messageId: ctx.msgId, isEdited, pattern,
@@ -438,15 +448,18 @@ export function registerBotHandlers(bot: Bot, {
       // #624: confirmed money bait (by its pattern, the model, the cache or a repeat) also takes the actor's earlier kept odd-job
       // openers in the window that the model did not call benign, and flags the actor for later ones.
       // A forwarded copy is someone else's bait: it goes, but its forwarder (often warning the chat) is not flagged.
-      const bait = !mediaOnly && !message.isForwarded && (patternDelete || modelDelete || repeatDelete) && (pattern === "money_bait" || moneyBait(message));
+      // #1219: a known-spam copy flags nobody either: it may be a member's bare paste of the ad. Defensive: promoPattern names the
+      // money-bait, bot-summon and VPN shapes before the copy check, so this matters only where it stops early (a reply to a request).
+      const confirmed = modelDelete || repeatDelete || patternDelete && pattern !== "known_spam_copy";
+      const bait = !mediaOnly && !message.isForwarded && confirmed && (pattern === "money_bait" || moneyBait(message));
       const oddJobIds = bait ? recentMessages.filter(m => (m.score ?? 0) >= PATTERN_MIN_SCORE && oddJobOpener(m)).map(m => m.messageId) : [];
       if (bait) baitActors.flag(ctx.chat.id, senderId);
       // #634: a confirmed bot-summon opener flags its actor for the ad that follows; a forwarded copy flags nobody.
-      if (!mediaOnly && !message.isForwarded && (patternDelete || modelDelete || repeatDelete) && (pattern === "bot_summon" || botSummon(message))) {
+      if (!mediaOnly && !message.isForwarded && confirmed && (pattern === "bot_summon" || botSummon(message))) {
         summonActors.flag(ctx.chat.id, senderId);
       }
       // #1028: a confirmed VPN search shill flags its actor for the endorsement that follows; a forwarded copy flags nobody.
-      if (!mediaOnly && !message.isForwarded && (patternDelete || modelDelete || repeatDelete) && (pattern === "vpn_search_shill" || vpnShill(message))) {
+      if (!mediaOnly && !message.isForwarded && confirmed && (pattern === "vpn_search_shill" || vpnShill(message))) {
         vpnShillActors.flag(ctx.chat.id, senderId);
       }
       if (oddJobIds.length) logger.info(JSON.stringify({
