@@ -197,6 +197,12 @@ export function registerBotHandlers(bot: Bot, {
           isAdmin = await admins.isAdmin(ctx.api, ctx.chat.id, ctx.from, (outcome, reason) =>
             logger.info(JSON.stringify({ event: "admin_lookup", chatId: ctx.chat.id, messageId: ctx.msgId, outcome, ...(reason ? { reason } : {}) })));
         } catch (error) {
+          // #1247: a group that hides its members refuses this lookup only while Jev is a plain member there, unable to delete.
+          // The sender (in practice another bot: Telegram's admin list leaves bots out) may be an admin, so it stays unchecked.
+          if (ctx.from.is_bot && telegramErrorReason(error) === "chat_admin_required") {
+            await skip("admin_status_hidden");
+            return;
+          }
           logFailure("admin_check_failed", error, ctx.chat.id, ctx.msgId);
           await skip("admin_metadata_failed");
           return;
@@ -627,6 +633,8 @@ export function registerBotHandlers(bot: Bot, {
     if (ctx.chat.type === "private" && member.status === "kicked") promo?.blocked(ctx.from?.id);
     // someone a campaign brought here adds Jev to a group: use
     if (ctx.chat.type !== "private" && (member.status === "member" || member.status === "administrator")) await promo?.used(ctx.from?.id);
+    // Jev's own new status: a refusal remembered while it was a plain member no longer holds (#1247).
+    if (ctx.chat.type !== "private") admins.update(ctx.chat.id, member.user.id, member.status);
     if (member.status === "left" || member.status === "kicked") return;
 
     const canDelete = member.status === "administrator" && member.can_delete_messages;

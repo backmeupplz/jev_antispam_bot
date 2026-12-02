@@ -165,6 +165,53 @@ test("a refused administrator list falls back to the per-user lookup", async () 
   await expect(f.isAdmin(-200, human)).rejects.toBe(refused);
 });
 
+test("a group that hides its members answers its bot senders with one refusal per TTL (#1247)", async () => {
+  const f = fixture();
+  const otherBot = { id: 78, is_bot: true };
+  f.memberFailures.push(refused);
+  await expect(f.isAdmin(-100, helperBot)).rejects.toBe(refused);
+  await expect(f.isAdmin(-100, otherBot)).rejects.toBe(refused);
+  // Humans still get the list's answer, and other chats are untouched.
+  expect(await f.isAdmin(-100, human)).toBe(true);
+  expect(await f.isAdmin(-200, helperBot)).toBe(true);
+  expect(f.calls).toEqual(["list:-100", `member:-100:${helperBot.id}`, "list:-200", `member:-200:${helperBot.id}`]);
+  // After one TTL Telegram is asked again.
+  f.advance(5 * 60_000);
+  expect(await f.isAdmin(-100, otherBot)).toBe(false);
+  expect(f.calls.at(-1)).toBe(`member:-100:${otherBot.id}`);
+  // A chat_member update means Jev sees the members now: the next bot is asked at once.
+  f.memberFailures.push(refused);
+  await expect(f.isAdmin(-100, helperBot)).rejects.toBe(refused);
+  f.cache.update(-100, human.id, "administrator");
+  expect(await f.isAdmin(-100, { id: 79, is_bot: true })).toBe(false);
+  expect(f.calls.at(-1)).toBe("member:-100:79");
+});
+
+test("a remembered refusal still lets an expired per-user answer be reused, and a refusal older than a chat_member update is dropped (#1247)", async () => {
+  const f = fixture();
+  expect(await f.isAdmin(-100, helperBot)).toBe(true);
+  f.advance(6 * 60_000);
+  f.memberFailures.push(refused);
+  expect(await f.isAdmin(-100, { id: 78, is_bot: true }).catch(e => e)).toBe(refused);
+  const calls = f.calls.length;
+  expect(await f.isAdmin(-100, helperBot)).toBe(true);
+  expect(f.outcomes.at(-1)).toBe("stale_reused:chat_admin_required");
+  expect(f.calls).toHaveLength(calls);
+  // A refusal that resolves after a chat_member update is not remembered.
+  let reject!: (error: unknown) => void;
+  const api = { getChatAdministrators: async () => [], getChatMember: () => new Promise((_, r) => { reject = r; }) } as unknown as Api;
+  const cache = new AdminCache(() => 0);
+  const pending = cache.isAdmin(api, -300, helperBot).catch(e => e);
+  await Bun.sleep(0);
+  cache.update(-300, human.id, "member");
+  reject(refused);
+  expect(await pending).toBe(refused);
+  let asked = 0;
+  const later = { getChatAdministrators: async () => [], getChatMember: async () => { asked += 1; return { status: "member" }; } } as unknown as Api;
+  expect(await cache.isAdmin(later, -300, { id: 78, is_bot: true })).toBe(false);
+  expect(asked).toBe(1);
+});
+
 test("wait: false never sleeps on a 429, but still reuses a stale answer", async () => {
   const f = fixture();
   f.listFailures.push(flood(1));

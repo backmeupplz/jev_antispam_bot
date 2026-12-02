@@ -826,6 +826,29 @@ test("admin and delete failures log an allowlisted reason class, never Telegram'
   await h.stats.stop();
 });
 
+test("a bot sender in a group that hides its members from Jev is kept as admin_status_hidden, one lookup per chat (#1247)", async () => {
+  const h = harness(); h.setAnswer(assessment(true));
+  const captchaBot = { id: 5555, is_bot: true, first_name: "Captcha" };
+  h.failNext("getChatMember", { error_code: 400, description: "Bad Request: CHAT_ADMIN_REQUIRED" });
+  await h.send({ from: captchaBot });
+  await h.send({ from: captchaBot });
+  expect(h.skipped().map(log => log.reason)).toEqual(["admin_status_hidden", "admin_status_hidden"]);
+  expect(h.logs.filter(log => String(log.event).endsWith("_failed"))).toEqual([]);
+  expect(h.calls.filter(call => call.method === "getChatMember")).toHaveLength(1);
+  expect(h.classifications).toEqual([]);
+  expect(h.deletes()).toEqual([]);
+  // Promoted, Jev sees the members: the next bot message is checked and classified at once.
+  await h.bot.handleUpdate({ update_id: 900, my_chat_member: { chat: group, from: user, date: 1,
+    old_chat_member: { status: "member", user: botInfo },
+    new_chat_member: { status: "administrator", user: botInfo, can_be_edited: false, is_anonymous: false, can_manage_chat: true,
+      can_delete_messages: true, can_manage_video_chats: false, can_restrict_members: true, can_promote_members: false,
+      can_change_info: false, can_invite_users: false, can_post_stories: false, can_edit_stories: false, can_delete_stories: false } } } as unknown as Update);
+  await h.send({ from: captchaBot });
+  expect(h.calls.filter(call => call.method === "getChatMember")).toHaveLength(2);
+  expect(h.classifications).toHaveLength(1);
+  await h.stats.stop();
+});
+
 test("channel history isolates identities, synthetic from, human users, receiving groups and edits", async () => {
   const h = harness();
   await h.send({ sender_chat: channel, from: synthetic, text: "channel A first" });

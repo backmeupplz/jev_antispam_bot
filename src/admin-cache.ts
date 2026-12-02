@@ -29,6 +29,8 @@ export class AdminCache {
   private readonly members = new Map<string, Entry<boolean>>();
   // A chat whose list was refused goes straight to per-user lookups for one TTL.
   private readonly listRefusedAt = new Map<number, number>();
+  // #1247: a group that hides its members from Jev refuses every per-user lookup; that refusal answers its senders for one TTL.
+  private readonly memberRefusals = new Map<number, { error: unknown; at: number }>();
   // Per chat: the #193 storm hit ~20 chats while most other lookups still worked.
   private readonly floodUntil = new Map<number, number>();
   // Updates run concurrently (#613): senders in one chat share a single list request, and a chat_member
@@ -46,6 +48,8 @@ export class AdminCache {
     const list = this.lists.get(chatId);
     if (list) isAdminStatus(status) ? list.value.add(userId) : list.value.delete(userId);
     this.members.delete(`${chatId}:${userId}`);
+    // Telegram sends chat_member updates only to administrators, who see the members.
+    this.memberRefusals.delete(chatId);
     this.changes.set(chatId, (this.changes.get(chatId) ?? 0) + 1);
   }
 
@@ -71,8 +75,20 @@ export class AdminCache {
     }
     if (admins?.has(sender.id)) return true;
     if (admins && !sender.is_bot) return false;
-    return this.cached(this.members, `${chatId}:${sender.id}`, `member:${chatId}:${sender.id}`, chatId, onLookup, maxWaitMs, async () =>
-      isAdminStatus((await api.getChatMember(chatId, sender.id)).status));
+    return this.cached(this.members, `${chatId}:${sender.id}`, `member:${chatId}:${sender.id}`, chatId, onLookup, maxWaitMs, async () => {
+      const refusal = this.memberRefusals.get(chatId);
+      if (refusal && this.now() - refusal.at < ADMIN_TTL_MS) throw refusal.error;
+      const changes = this.changes.get(chatId) ?? 0;
+      try {
+        return isAdminStatus((await api.getChatMember(chatId, sender.id)).status);
+      } catch (error) {
+        // A refusal that started before a chat_member update is older than that sign of visible members.
+        if (telegramErrorReason(error) === "chat_admin_required" && changes === (this.changes.get(chatId) ?? 0)) {
+          this.memberRefusals.set(chatId, { error, at: this.now() });
+        }
+        throw error;
+      }
+    });
   }
 
   private async cached<K, T>(entries: Map<K, Entry<T>>, key: K, loadKey: string, chatId: number,
