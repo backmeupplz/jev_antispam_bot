@@ -48,7 +48,7 @@ import { profitTestimonialAnswer, profitTestimonialControls, profitTestimonialFa
 import { airdropButtons } from "./fixtures/media-buttons";
 import { mindsetHookAnswer, mindsetHookControls, mindsetHookIncident, mindsetHookRequest } from "./fixtures/mindset-hook";
 import { PROFILE_TEXT_LIMIT } from "./profile";
-import { debtAnswer, debtHelpIncident, debtQuestion, dmAnswer, dmQuestion, earningQuestion, friendDebtHelp, hiringPost, moneyBaitControls, moneyBaitScores, moveRequest, oddJobIncident, oddJobOpeners, quickMoneyIncident, seekerStatement, sideGigBait } from "./fixtures/money-bait";
+import { debtAnswer, debtHelpIncident, debtQuestion, dmAnswer, dmQuestion, earningQuestion, friendDebtHelp, hiringPost, moneyBaitControls, moneyBaitScores, moneyTroubleIncident, moneyTroubleScore, moveRequest, oddJobIncident, oddJobOpeners, quickMoneyIncident, seekerStatement, sideGigBait } from "./fixtures/money-bait";
 
 const botInfo: UserFromGetMe = {
   id: 99, is_bot: true, first_name: "Moderator", username: "moderator_bot",
@@ -3229,6 +3229,16 @@ test("the #624 actor's sequence is deleted: the bait by its pattern, the odd-job
   expect(baitEvents(h)).toEqual([[1, "money_bait", "pattern_delete"], [2, "odd_job_linked", "pattern_delete"], [3, "money_bait", "pattern_delete"]]);
   expect(baitDeletes(h)).toEqual([[1, "money_bait", 1], [2, "odd_job_linked", 1], [3, "money_bait", 1]]);
   expect(JSON.stringify(h.logs)).not.toContain("хрустящ");
+  await h.stats.stop();
+});
+
+// #1404: the forwarded "financial problems" debt help, at its captured score.
+test("the #1404 forwarded financial-problems help is deleted as money bait", async () => {
+  const h = harness();
+  h.setAnswer(keepAt(moneyTroubleScore));
+  await h.send({ text: moneyTroubleIncident, forward_origin: { type: "hidden_user", sender_user_name: "outside", date: 1 } });
+  expect(h.deletes()).toEqual([1]);
+  expect(baitDeletes(h)).toEqual([[1, "money_bait", 1]]);
   await h.stats.stop();
 });
 

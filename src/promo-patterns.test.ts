@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { debtAnswer, debtHelpIncident, debtQuestion, dmAnswer, dmQuestion, moneyBaitControls, moneyBaitFamily, moneyBaitReviewAds, moneyBaitReviewControls, moneyBaitReview3Ads, moneyBaitReview3Controls, moneyBaitReview4Ads, moneyBaitReview4Controls, moneyBaitReview6Ads, moneyBaitReview6Controls, moneyBaitReview10Ads, moneyBaitReview10Controls, moneyBaitReview13Ads, moneyBaitReview13Controls, notOddJobs, sideGigBait, oddJobIncident, oddJobOpeners, quickMoneyIncident } from "./fixtures/money-bait";
+import { debtAnswer, debtHelpIncident, debtQuestion, dmAnswer, dmQuestion, moneyBaitControls, moneyBaitFamily, moneyBaitReviewAds, moneyBaitReviewControls, moneyBaitReview3Ads, moneyBaitReview3Controls, moneyBaitReview4Ads, moneyBaitReview4Controls, moneyBaitReview6Ads, moneyBaitReview6Controls, moneyBaitReview10Ads, moneyBaitReview10Controls, moneyBaitReview13Ads, moneyBaitReview13Controls, moneyTroubleAds, moneyTroubleControls, moneyTroubleIncident, notOddJobs, sideGigBait, oddJobIncident, oddJobOpeners, quickMoneyIncident } from "./fixtures/money-bait";
 import { botTestimonialControls, botTestimonialFloorIncident, botTestimonialIncident, botTestimonialParaphrases, sideGigControls, sideGigEuroWeeklyControls, sideGigEuroWeeklyIncident,
   sideGigEuroWeeklyParaphrases, sideGigHiddenLinkControls, sideGigHiddenLinkIncident, sideGigHiddenLinkVariants, sideGigIncident, sideGigParaphrases } from "./fixtures/promo-patterns";
 import { testimonialControls, testimonialPromotions } from "./fixtures/testimonial-promotion";
@@ -596,15 +596,15 @@ test("mindset hook matching stays fast on 4,096-character adversarial input", ()
 // #624: short Russian money bait, and the odd-job opener that only joins it in src/bot.ts.
 test("the #624 quick-money and debt-help bait matches standalone, as a channel-post comment and forwarded", () => {
   for (const patch of [{}, channelReply, { isForwarded: true }]) {
-    for (const text of [quickMoneyIncident, debtHelpIncident]) expect([text, promoPattern(plain(text, patch)), moneyBait(plain(text, patch))]).toEqual([text, "money_bait", true]);
+    for (const text of [quickMoneyIncident, debtHelpIncident, moneyTroubleIncident]) expect([text, promoPattern(plain(text, patch)), moneyBait(plain(text, patch))]).toEqual([text, "money_bait", true]);
   }
-  for (const text of [...moneyBaitFamily, ...moneyBaitReviewAds, ...moneyBaitReview3Ads, ...moneyBaitReview4Ads, ...moneyBaitReview6Ads, ...moneyBaitReview10Ads, ...moneyBaitReview13Ads]) expect([text, promoPattern(plain(text))]).toEqual([text, "money_bait"]);
+  for (const text of [...moneyBaitFamily, ...moneyBaitReviewAds, ...moneyBaitReview3Ads, ...moneyBaitReview4Ads, ...moneyBaitReview6Ads, ...moneyBaitReview10Ads, ...moneyBaitReview13Ads, ...moneyTroubleAds]) expect([text, promoPattern(plain(text))]).toEqual([text, "money_bait"]);
   // Matched first by the side-gig rule, it is still the actor's money bait.
   expect([promoPattern(plain(sideGigBait)), moneyBait(plain(sideGigBait))]).toEqual(["side_gig_offer", true]);
 });
 
 test("help requests, debt questions, seekers, own stories, plain DM calls and reports are no money bait", () => {
-  for (const text of [...moneyBaitControls, ...moneyBaitReviewControls, ...moneyBaitReview3Controls, ...moneyBaitReview4Controls, ...moneyBaitReview6Controls, ...moneyBaitReview10Controls, ...moneyBaitReview13Controls]) expect([text, promoPattern(plain(text)), moneyBait(plain(text))]).toEqual([text, undefined, false]);
+  for (const text of [...moneyBaitControls, ...moneyBaitReviewControls, ...moneyBaitReview3Controls, ...moneyBaitReview4Controls, ...moneyBaitReview6Controls, ...moneyBaitReview10Controls, ...moneyBaitReview13Controls, ...moneyTroubleControls]) expect([text, promoPattern(plain(text)), moneyBait(plain(text))]).toEqual([text, undefined, false]);
   // A reply that answers a member's debt question helps that member.
   expect(moneyBait(plain(debtAnswer, memberReply(debtQuestion)))).toBe(false);
   expect(promoPattern(plain(debtAnswer))).toBe("money_bait");

@@ -339,3 +339,33 @@ export const hiringPost = moneyBaitReview13Controls[7]!;
 export const seekerStatement = moneyBaitReview6Controls[0]!;
 export const friendDebtHelp = moneyBaitReview10Controls[1]!;
 export const moveRequest = "Кто сможет помочь перевезти вещи в субботу?";
+
+// #1404: debt help worded as "financial problems", forwarded into a group and kept at 0.6688 (the forwarder's profile in context).
+export const moneyTroubleIncident = "Помогу закрыть финансовые проблемы!\nПиши: @KiraXcca";
+export const moneyTroubleScore = 0.6688;
+// SYNTHETIC: the same help with a call, a sells word or offered to all.
+export const moneyTroubleAds = [
+  "Помогу закрыть финансовые проблемы! Пиши: @KiraXcca",
+  "Помогу решить финансовые проблемы, пишите в лс",
+  "Помогу решить ваши финансовые проблемы. Обращайтесь",
+  "Помогу всем выйти из финансовых трудностей, пиши @fin_help",
+  "Помогаю людям с финансовыми проблемами, пишите",
+  "Помогу с денежными проблемами, есть тема, пиши в лс",
+  "Поможем закрыть финансовые проблемы быстро и легально"
+];
+// A friend's help, requests, own stories, a refusal, kin, a quoted warning and the bare help with no call stay with the model.
+export const moneyTroubleControls = [
+  "Помогу решить финансовые проблемы, не переживай",
+  "Помогу тебе с финансовыми трудностями, держись",
+  "Кто поможет решить финансовые проблемы?",
+  "Мне помогли закрыть финансовые проблемы, спасибо всем",
+  "У меня финансовые проблемы, пиши если есть работа",
+  "Не помогу с финансовыми проблемами, пишите админу",
+  "Осторожно, спам: «Помогу закрыть финансовые проблемы! Пиши: @KiraXcca»",
+  "Помогаю маме с финансовыми проблемами, пишите если есть совет",
+  "Финансовые проблемы закрою сама, спасибо",
+  "Помогу закрыть финансовые проблемы!",
+  "Решу свои финансовые проблемы и всем, кто помогал, верну",
+  "Как решу финансовые проблемы, кому нужно — займу",
+  "Решу финансовые проблемы — каждому из вас верну по 500"
+];
