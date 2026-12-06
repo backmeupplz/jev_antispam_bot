@@ -3511,7 +3511,9 @@ const TIP_URGENCY = any(
   `‹(?:solange|bevor) (?:${LINK_WORD}|es|er) (?:noch )?(?:funktioniert|geht|gultig|aktiv|ablauft|verfallt|geloscht|weg)`,
   `‹(?:while|before) ${LINK_WORD} (?:still )?(?:works|is (?:still )?(?:active|valid|live|up)|lasts|expires|dies|gets (?:deleted|removed)|is (?:deleted|removed))|‹while you can›|‹(?:the )?link (?:will )?(?:expires?|dies|stops working) soon[,.!]? (?:so )?(?:join|get in|hurry|subscribe)›|‹before (?:it|they)['’]?s? (?:is |are )?(?:gone|closed|deleted|removed)›`,
   `‹пока ${LINK_WORD} (?:ещ[её] )?(?:работает|активна|действует|жива|не сгорела|не удалили)|‹пока не (?:удалили|закрыли|сгорела|поздно)›|‹ссылка скоро (?:перестанет работать|сгорит|удалится)[,.!]? (?:успе\\p{L}*|заходите|вступайте|переходите|подписывайтесь|залетайте|жми\\p{L}*|скорее)`,
-  `‹(?:tant que|avant que) ${LINK_WORD} (?:fonctionne|marche|est (?:encore )?(?:actif|valide)|expire|ne (?:soit|sera) supprime)|‹tant qu['’]il est encore temps›`);
+  `‹(?:tant que|avant que) ${LINK_WORD} (?:fonctionne|marche|est (?:encore )?(?:actif|valide)|expire|ne (?:soit|sera) supprime)|‹tant qu['’]il est encore temps›`,
+  // #1406: "Wird in Kürze gelöscht.", "will be deleted soon", "скоро удалю", "sera supprimé bientôt".
+  "‹wird (?:bald|in kurze|gleich|demnachst)(?: \\p{L}+)? geloscht›|‹(?:will|gonna) be (?:deleted|removed) (?:soon|shortly)›|‹скоро (?:удалю|удалят|удалится|будет удал\\p{L}*)|‹будет удал\\p{L}* (?:скоро|в ближайшее время)›|‹sera (?:bientot supprime\\p{L}*|supprime\\p{L}* (?:bientot|sous peu))›");
 const THANK_LATER = any("‹(?:ihr werdet|du wirst|sie werden) mir (?:spater )?(?:noch )?(?:danken|dankbar sein)›|‹(?:ihr werdet|du wirst) es mir (?:spater )?(?:noch )?danken›|‹dankt mir spater›", "‹thank me later›",
   "‹(?:потом|позже) (?:скажете|скажешь) (?:мне )?спасибо|‹спасибо (?:мне )?(?:потом|позже) (?:скажете|скажешь)|‹(?:потом|позже) спасибо (?:мне )?(?:скажете|скажешь)|‹спасибо (?:мне )?(?:скажете|скажешь) (?:потом|позже)",
   "‹(?:remerciez-moi|me remercier(?:ez|as)?) (?:plus tard|ensuite|apres)|‹(?:vous|tu) me remercier(?:ez|as)›");

@@ -3640,7 +3640,7 @@ test("#1219 a copy match is not remembered", async () => {
   await h.stats.stop();
 });
 
-import { channelTipIncident } from "./fixtures/channel-tip";
+import { channelTipDeletedSoonIncident, channelTipIncident } from "./fixtures/channel-tip";
 
 // #1201: the German channel tip at its live score (0.7306, under the 0.80 gate) goes as `channel_tip`; a warning pasting it stays.
 test("#1201 the channel tip is deleted through the handler; a warning pasting it stays", async () => {
@@ -3648,6 +3648,16 @@ test("#1201 the channel tip is deleted through the handler; a warning pasting it
   h.setAnswer(keepAt(0.7306));
   await h.send({ text: channelTipIncident });
   await h.send({ from: { ...user, id: 61 }, text: `Vorsicht, das kursiert gerade in mehreren Gruppen: ${channelTipIncident}` });
+  expect(deleted(h)).toEqual([[group.id, 1]]);
+  expect(h.logs.filter((log) => log.event === "spam_deleted").map((log) => log.rule)).toEqual(["channel_tip"]);
+  await h.stats.stop();
+});
+
+// #1406: the German tip whose urgency is "Wird in Kürze gelöscht", at its live score (0.6892), goes as `channel_tip`.
+test("#1406 the deleted-soon channel tip is deleted through the handler", async () => {
+  const h = harness();
+  h.setAnswer(keepAt(0.6892));
+  await h.send({ text: channelTipDeletedSoonIncident });
   expect(deleted(h)).toEqual([[group.id, 1]]);
   expect(h.logs.filter((log) => log.event === "spam_deleted").map((log) => log.rule)).toEqual(["channel_tip"]);
   await h.stats.stop();

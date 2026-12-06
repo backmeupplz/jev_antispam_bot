@@ -37,7 +37,7 @@ import { intimateAlbumAds, intimateAlbumControls, intimateAlbumIncident } from "
 import type { ModerationMessage } from "./spam";
 import { crewRecruitmentAds, crewRecruitmentControls, crewRecruitmentIncident } from "./fixtures/crew-recruitment";
 import { courierRecruitmentAds, courierRecruitmentAnswer, courierRecruitmentControls, courierRecruitmentIncident, courierRecruitmentRequest, courierRecruitmentReview2Ads, courierRecruitmentReview2Controls, courierRecruitmentReview3Ads, courierRecruitmentReview3Controls, courierRecruitmentReview4Ads, courierRecruitmentReview4Controls, courierRecruitmentReview5Controls, courierRecruitmentReview6Ads, courierRecruitmentReview6Controls, courierRecruitmentReview7Ads, courierRecruitmentReview7Controls, courierRecruitmentReview8Ads, courierRecruitmentReview8Controls, courierRecruitmentReview9Ads, courierRecruitmentReview9Controls, courierRecruitmentReviewAds, courierRecruitmentReviewControls } from "./fixtures/courier-recruitment";
-import { channelTipAds, channelTipControls, channelTipIncident, channelTipLeaveAds, channelTipLeaveControls, channelTipModelAds, channelTipRequests, channelTipReview2Ads, channelTipReview2Controls, channelTipReview3Ads, channelTipReview3Controls, channelTipReview4Ads, channelTipReview4Controls, channelTipReview5Ads, channelTipReview5Controls, channelTipReview6Ads, channelTipReview6Controls, channelTipResiduals, channelTipReviewAds, channelTipReviewControls } from "./fixtures/channel-tip";
+import { channelTipAds, channelTipControls, channelTipDeletedSoonAds, channelTipDeletedSoonControls, channelTipIncident, channelTipLeaveAds, channelTipLeaveControls, channelTipModelAds, channelTipRequests, channelTipReview2Ads, channelTipReview2Controls, channelTipReview3Ads, channelTipReview3Controls, channelTipReview4Ads, channelTipReview4Controls, channelTipReview5Ads, channelTipReview5Controls, channelTipReview6Ads, channelTipReview6Controls, channelTipResiduals, channelTipReviewAds, channelTipReviewControls } from "./fixtures/channel-tip";
 import { chatMovedControls, chatMovedFamily, chatMovedHidden, chatMovedIncident, chatMovedLink, guestSummon } from "./fixtures/chat-moved-lure";
 
 // Best of 3 runs: a cold first call (regex compilation, JIT) or a busy CI runner can exceed a bound once,
@@ -997,12 +997,12 @@ test("#1201 the German channel tip matches standalone, as a channel-post comment
   for (const patch of [{}, channelReply, { isForwarded: true }]) expect(promoPattern(plain(channelTipIncident, patch))).toBe("channel_tip");
 });
 
-test.each([...channelTipAds, ...channelTipReviewAds, ...channelTipReview2Ads, ...channelTipReview3Ads, ...channelTipReview4Ads, ...channelTipReview5Ads, ...channelTipReview6Ads, ...channelTipLeaveAds])("#1201 channel tip variant matches: %s", (text) => {
+test.each([...channelTipAds, ...channelTipReviewAds, ...channelTipReview2Ads, ...channelTipReview3Ads, ...channelTipReview4Ads, ...channelTipReview5Ads, ...channelTipReview6Ads, ...channelTipLeaveAds, ...channelTipDeletedSoonAds])("#1201 channel tip variant matches: %s", (text) => {
   expect(promoPattern(plain(text))).toBe("channel_tip");
 });
 
 test("#1201 channel tip controls never match: warnings, public channels, questions, a member's own group link", () => {
-  expect([...channelTipControls, ...channelTipReviewControls, ...channelTipReview2Controls, ...channelTipReview3Controls, ...channelTipReview4Controls, ...channelTipReview5Controls, ...channelTipReview6Controls, ...channelTipLeaveControls]
+  expect([...channelTipControls, ...channelTipReviewControls, ...channelTipReview2Controls, ...channelTipReview3Controls, ...channelTipReview4Controls, ...channelTipReview5Controls, ...channelTipReview6Controls, ...channelTipLeaveControls, ...channelTipDeletedSoonControls]
     .filter((text) => promoPattern(plain(text)) || promoPattern(plain(text, { isForwarded: true })))).toEqual([]);
 });
 

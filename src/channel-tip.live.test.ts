@@ -5,7 +5,7 @@ import { registerBotHandlers } from "./bot";
 import { APPROVED_MODEL } from "./policy";
 import { JevSpamClassifier } from "./spam";
 import { AsyncStatsBuffer } from "./stats";
-import { channelTipAds, channelTipControls, channelTipModelAds, channelTipReview2Ads, channelTipReview2Controls, channelTipReview3Ads, channelTipReview3Controls, channelTipReview4Ads, channelTipReview4Controls, channelTipReview5Ads, channelTipReview5Controls, channelTipReview6Ads, channelTipReview6Controls, channelTipReviewAds, channelTipReviewControls } from "./fixtures/channel-tip";
+import { channelTipAds, channelTipControls, channelTipDeletedSoonAds, channelTipDeletedSoonControls, channelTipModelAds, channelTipReview2Ads, channelTipReview2Controls, channelTipReview3Ads, channelTipReview3Controls, channelTipReview4Ads, channelTipReview4Controls, channelTipReview5Ads, channelTipReview5Controls, channelTipReview6Ads, channelTipReview6Controls, channelTipReviewAds, channelTipReviewControls } from "./fixtures/channel-tip";
 
 // #1201 on the approved Laya endpoint at the unchanged 0.80 gate: the channel tip, its variants and controls, through the real
 // handlers with Telegram mocked.
@@ -61,5 +61,18 @@ liveTest("#1201: controls stay: warnings, public channels, questions, a member's
   for (const text of [...channelTipControls, ...channelTipReviewControls, ...channelTipReview2Controls, ...channelTipReview3Controls, ...channelTipReview4Controls, ...channelTipReview5Controls, ...channelTipReview6Controls]) results.push(await h.send(text));
   console.log(JSON.stringify(results));
   expect(results.filter((r) => r.pattern || r.deleted && r.rule !== "model")).toEqual([]);
+  await h.stop();
+}, 600_000);
+
+// #1406: the tip whose urgency is "Wird in Kürze gelöscht" and its four-language variants go; its controls stay.
+liveTest("#1406: the deleted-soon tips go, their controls stay", async () => {
+  const h = handler();
+  const ads = [];
+  for (const text of channelTipDeletedSoonAds) ads.push(await h.send(text));
+  const controls = [];
+  for (const text of channelTipDeletedSoonControls) controls.push(await h.send(text));
+  console.log(JSON.stringify({ ads, controls }));
+  expect(ads.filter((r) => !r.deleted)).toEqual([]);
+  expect(controls.filter((r) => r.pattern || r.deleted && r.rule !== "model")).toEqual([]);
   await h.stop();
 }, 600_000);

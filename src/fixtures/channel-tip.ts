@@ -321,3 +321,25 @@ export const channelTipLeaveAds = [
   "Рекомендую не упустить шанс, этот канал мне помог. Пока ссылка работает https://t.me/+Qx7LmN2pRs8kZTFi",
   "Этот канал помог мне выйти из минуса, рекомендую! Потом скажете спасибо https://t.me/+Qx7LmN2pRs8kZTFi",
 ];
+
+// #1406: a kept German tip whose only urgency is a closing "Wird in Kürze gelöscht." (with a preview of an investor's training
+// channel). From the forwarded screenshot; the invite is replaced. Everything after it is SYNTHETIC.
+export const channelTipDeletedSoonIncident = "Ich habe bisher nur wenige Kanäle weiterempfohlen doch nachdem ich mit dem Betreiber dieses Kanals "
+  + "gesprochen und die Inhalte geprüft habe, kann ich nur sagen: Ein Beitritt zu diesem Kanal ist absolut empfehlenswert! 👇\n"
+  + "https://t.me/+Rt5WqZ8nLp3vXyB0\nhttps://t.me/+Rt5WqZ8nLp3vXyB0\n\nWird in Kürze gelöscht.";
+// "will be deleted soon" in the four languages.
+export const channelTipDeletedSoonAds = [
+  channelTipDeletedSoonIncident,
+  "Ich kann diesen Kanal nur empfehlen, er hat mir sehr geholfen 👇 https://t.me/+Rt5WqZ8nLp3vXyB0\nDer Link wird bald gelöscht.",
+  "I've only recommended a few channels, but this channel is absolutely worth joining 👇 https://t.me/+Rt5WqZ8nLp3vXyB0\nWill be deleted soon.",
+  "Рекомендую этот канал, мне очень помог 👇 https://t.me/+Rt5WqZ8nLp3vXyB0\nСкоро удалю.",
+  "Je recommande vivement cette chaîne, elle m'a beaucoup aidé 👇 https://t.me/+Rt5WqZ8nLp3vXyB0\nCe message sera bientôt supprimé.",
+];
+// Kept: deletion news with no tip, the member's own channel, a question, a warning quoting the ad.
+export const channelTipDeletedSoonControls = [
+  "Der alte Chat wird bald gelöscht, hier ist der neue Link: https://t.me/+Rt5WqZ8nLp3vXyB0",
+  "Unser Kanal ist echt hilfreich, ich empfehle ihn allen. Der alte Link wird bald gelöscht: https://t.me/+Rt5WqZ8nLp3vXyB0",
+  "Kann jemand diesen Kanal empfehlen? Der Link wird bald gelöscht: https://t.me/+Rt5WqZ8nLp3vXyB0",
+  "Vorsicht, Spam! \"Ein Beitritt zu diesem Kanal ist absolut empfehlenswert! https://t.me/+Rt5WqZ8nLp3vXyB0 Wird in Kürze gelöscht.\"",
+  "This channel will be deleted soon, I never liked it anyway: https://t.me/+Rt5WqZ8nLp3vXyB0",
+];
