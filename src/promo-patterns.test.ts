@@ -26,7 +26,7 @@ import {
   cjkJobMentionRemarks,
 } from "./fixtures/cjk-job-spam";
 import {
-  botSummon, carriesLink, chatMovedLure, CJK_MENTION_MIN_SCORE, COURIER_LENGTH, CREW_LENGTH, CREW_MAX_PAY, CREW_MIN_PAY, cjkJobSpam, moneyBait, oddJobOpener, PATTERN_MIN_SCORE, patternMinScore, promoPattern,
+  BARE_GIG_LENGTH, botSummon, carriesLink, chatMovedLure, CJK_MENTION_MIN_SCORE, COURIER_LENGTH, CREW_LENGTH, CREW_MAX_PAY, CREW_MIN_PAY, cjkJobSpam, moneyBait, oddJobOpener, PATTERN_MIN_SCORE, patternMinScore, promoPattern,
   promoText, CHANNEL_TIP_LENGTH, SEARCH_CODE_LENGTH, VPN_SHILL_LENGTH, vpnEndorsement, vpnShill,
 } from "./promo-patterns";
 import { vpnShillAds, vpnShillControls, vpnShillFollowUp, vpnShillFollowUps, vpnShillIncident, vpnShillPartner, vpnShillQuestion,
@@ -36,6 +36,7 @@ import { searchCodeBaitAds, searchCodeBaitControls, searchCodeBaitIncident } fro
 import { intimateAlbumAds, intimateAlbumControls, intimateAlbumIncident } from "./fixtures/intimate-album";
 import type { ModerationMessage } from "./spam";
 import { crewRecruitmentAds, crewRecruitmentControls, crewRecruitmentIncident } from "./fixtures/crew-recruitment";
+import { relayCrewAds, relayCrewControls, relayGigAds, relayGigControls, relayGigIncidents } from "./fixtures/relay-job-bait";
 import { courierRecruitmentAds, courierRecruitmentAnswer, courierRecruitmentControls, courierRecruitmentIncident, courierRecruitmentRequest, courierRecruitmentReview2Ads, courierRecruitmentReview2Controls, courierRecruitmentReview3Ads, courierRecruitmentReview3Controls, courierRecruitmentReview4Ads, courierRecruitmentReview4Controls, courierRecruitmentReview5Controls, courierRecruitmentReview6Ads, courierRecruitmentReview6Controls, courierRecruitmentReview7Ads, courierRecruitmentReview7Controls, courierRecruitmentReview8Ads, courierRecruitmentReview8Controls, courierRecruitmentReview9Ads, courierRecruitmentReview9Controls, courierRecruitmentReviewAds, courierRecruitmentReviewControls } from "./fixtures/courier-recruitment";
 import { channelTipAds, channelTipControls, channelTipDeletedSoonAds, channelTipDeletedSoonControls, channelTipIncident, channelTipLeaveAds, channelTipLeaveControls, channelTipModelAds, channelTipRequests, channelTipReview2Ads, channelTipReview2Controls, channelTipReview3Ads, channelTipReview3Controls, channelTipReview4Ads, channelTipReview4Controls, channelTipReview5Ads, channelTipReview5Controls, channelTipReview6Ads, channelTipReview6Controls, channelTipResiduals, channelTipReviewAds, channelTipReviewControls } from "./fixtures/channel-tip";
 import { chatMovedControls, chatMovedFamily, chatMovedHidden, chatMovedIncident, chatMovedLink, guestSummon } from "./fixtures/chat-moved-lure";
@@ -1038,4 +1039,24 @@ test("#1201 the channel tip needs a private invite, in the text, a hidden link o
   expect(promoPattern(plain(bare, { embeddedLinks: ["https://t.me/+Qx7LmN2pRs8kZTFi"] }))).toBe("channel_tip");
   expect(promoPattern(plain(bare, { inlineButtons: [{ kind: "url", text: "Beitreten", url: "https://t.me/joinchat/Qx7LmN2pRs8kZTFi" }] }))).toBe("channel_tip");
   expect(promoPattern(plain(`${channelTipIncident} ${"x".repeat(CHANNEL_TIP_LENGTH)}`))).toBeUndefined();
+});
+
+// #1410: the relayed crew bait with no greeting and the bare side gig with no pay, plain and forwarded; controls never match.
+test("#1410 the relayed crew bait and the bare side gig match; their controls never do", () => {
+  for (const isForwarded of [false, true]) {
+    for (const text of relayCrewAds) expect([text, promoPattern(plain(text, { isForwarded }))]).toEqual([text, "crew_recruitment"]);
+    for (const text of relayGigAds) expect([text, promoPattern(plain(text, { isForwarded }))]).toEqual([text, "side_gig_offer"]);
+    for (const text of [...relayCrewControls, ...relayGigControls]) expect([text, promoPattern(plain(text, { isForwarded }))]).toEqual([text, undefined]);
+  }
+  // A link, or a gig line past the length cap, is left to the model.
+  expect(promoPattern(plain(relayGigIncidents[1]!, { embeddedLinks: ["https://example.com"] }))).toBeUndefined();
+  expect(promoPattern(plain(`${relayGigIncidents[1]!.replace(", обращайся", "")} ${"и ".repeat(BARE_GIG_LENGTH)}обращайся`))).toBeUndefined();
+  // A reply to a member who asks for work answers them.
+  expect(promoPattern(plain(relayGigIncidents[1]!, memberReply("Ищу подработку, есть варианты?")))).toBeUndefined();
+});
+
+test("#1410 the relayed crew and bare gig branches stay linear on adversarial input", () => {
+  const inputs = ["по " + "1".repeat(4000) + " каждому", "кто может помочь? " + "по 4500 каждому. ".repeat(230), "найти людей " + "по ".repeat(1300),
+    "подработка " + "в удобное время ".repeat(250) + "пиши", "подработка онлайн" + " !".repeat(2000), "подработка онлайн? ".repeat(210) + "пиши"];
+  for (const text of inputs) expect(fastest(() => promoPattern(plain(text)))).toBeLessThan(LINEAR_MS);
 });

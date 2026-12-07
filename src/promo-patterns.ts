@@ -2807,9 +2807,25 @@ const CREW_STREET = /(?<![\p{L}\p{N}])\p{Lu}\p{Ll}+(?:,\s?|\s)(?:д\.?\s?)?\d{1,
 // "UPD: ещё ищу" and "если неактуально" do not. A partly filled "UPD: нашёл одного, нужен ещё один" is left to the model too:
 // the bait is pasted, not updated, and a member's closing note must never be deleted.
 const CREW_CLOSED = re("(?<!‹если\\s)‹не\\s?актуальн|‹(?:уже|больше) (?:никто |никого )?не (?:нуж|ищ)|‹(?:отбой|закрыт\\p{L}*|наш(?:ел|ла|ли|лись)|набрал\\p{L}*)›");
+// #1410: the same bait with no greeting or headcount, forwarded by a relay account: "Кто может помочь в ближайшее время? Всё
+// необходимое уже есть, осталось найти людей. По 4500 каждому." People are sought and the pay stands as its own sentence, "по"
+// and an amount a head, with no verb ("Выдали по 4500 каждому" pays nothing) and no cost before it ("Билеты по 4500 каждому").
+const CREW_PEOPLE = re("‹(?:найти людей|нужны люди|ищу людей|ищем людей|кто (?:может|сможет|готов) помочь|кто поможет)›");
+const CREW_HEAD = re(`^\\s?по\\s${CREW_AMOUNT}\\s(?:каждому|на (?:человека|каждого|брата))›[\\s.!]*$`);
+// A collection or a debt split among people is no payout: "Кто может помочь с подарком? По 4500 каждому".
+const CREW_COLLECT = re("‹(?:скид\\p{L}*|сбрасыва\\p{L}*|сдаем|сда[её]м|подар\\p{L}*|взнос\\p{L}*|долг\\p{L}*|верн\\p{L}*)");
+const crewHead = (text: string) => !CREW_COLLECT.test(text) && sentences(text).some((part) => {
+  const match = CREW_HEAD.exec(part);
+  if (!match) return false;
+  const value = /^\d+[.,]\d$/u.test(match[1]!) ? Number(match[1]!.replace(",", ".")) : Number(match[1]!.replace(/[ .,]/gu, ""));
+  const pay = value * (match[2] ? 1000 : 1);
+  return pay >= CREW_MIN_PAY && pay <= CREW_MAX_PAY;
+});
 function crewRecruitment(message: ModerationMessage, raw: string, text: string): boolean {
-  if (raw.length > CREW_LENGTH || message.embeddedLinks.length || !CREW_GREETING.test(text) || !CREW_NEED.test(text)) return false;
-  if (!crewPay(text, raw) || sentences(text).some((part) => isQuestion(part) && CREW_RATE_ASK.test(part))) return false;
+  if (raw.length > CREW_LENGTH || message.embeddedLinks.length) return false;
+  const greeted = CREW_GREETING.test(text) && CREW_NEED.test(text) && crewPay(text, raw);
+  if (!greeted && !(CREW_PEOPLE.test(text) && crewHead(text))) return false;
+  if (sentences(text).some((part) => isQuestion(part) && CREW_RATE_ASK.test(part))) return false;
   if (CREW_CONCRETE.test(text) || CREW_STREET.test(raw) || CREW_CLOSED.test(text) || PLACE_NAMED.test(raw) || seeksWork(text) || ownJob(text) || doubtsTheOffer(text)) return false;
   return !answersRequest(message, (source) => GIG.test(source) || SEEKER.test(source) || WORK_TOPIC.test(source));
 }
@@ -3544,6 +3560,18 @@ function relaysAd(raw: string, text: string): boolean {
     || warnedLead(undenied) || ABOUT_ADS.test(text) || ABOUT_ADS_FR_DE.test(text);
 }
 
+// #1410: a bare side-gig line with no pay, a perk and a closing call, forwarded by a relay account: "Подработка в удобное время,
+// обращайся" (0.3196 with its sender's profile). A question to the chat ("Кто знает подработку в удобное время? Напишите") seeks one;
+// one put to readers ("Нужна подработка в удобное время? Пиши") still recruits. Only a closing call counts, so a link ("Работа из
+// дома, подробнее тут https://hh.ru") stays with #561's rules.
+export const BARE_GIG_LENGTH = 80;
+const GIG_PERK = any("‹(?:в (?:любое|удобное|свободное) время|(?:свободн|гибк)\\p{L}* график\\p{L}*|удал[её]нн\\p{L}*|из дома|на дому|онлайн|с телефона|без опыта|без вложений)›");
+const GIG_CALL = re("‹(?:обращайся|обращайтесь|пиши|пишите|напиши|напишите)(?: (?:в|во) ?(?:лс|личк\\p{L}*|личн\\p{L}*))?›[^\\p{L}\\p{N}]*$");
+const READER_ASK = re("^\\s?(?:нужн\\p{L}*|хоч\\p{L}*|ищешь|ищете|интересует)›");
+const bareGig = (message: ModerationMessage, raw: string, text: string) => raw.length <= BARE_GIG_LENGTH
+  && !message.embeddedLinks.length && GIG.test(text) && GIG_PERK.test(text) && GIG_CALL.test(text)
+  && !sentences(text).some((part) => isQuestion(part) && !READER_ASK.test(part));
+
 export function promoPattern(message: ModerationMessage): PromoPattern | undefined {
   if (message.mediaOnly) return;
   if (botSummon(message)) return "bot_summon";
@@ -3557,7 +3585,7 @@ export function promoPattern(message: ModerationMessage): PromoPattern | undefin
   if (cjk) return cjk === "ad" ? "cjk_job_spam" : "cjk_job_mention";
   // A question about pay, or about whether the offer is real, is conversation, not an offer.
   const linked = linkedText(message, raw, text);
-  if ((GIG.test(text) || hires(text)) && PAY.test(text) && callsToDm(linked) && !seeksWork(text) && !ownJob(text)
+  if (((GIG.test(text) || hires(text)) && PAY.test(text) && callsToDm(linked) || bareGig(message, raw, text)) && !seeksWork(text) && !ownJob(text)
     && !asksAboutPay(text) && !doubtsTheOffer(text)) {
     if (callsItACon(undenied)) return;
     return answersRequest(message, (source) => GIG.test(source) || SEEKER.test(source) || WORK_TOPIC.test(source)) ? undefined : "side_gig_offer";

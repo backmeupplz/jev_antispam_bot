@@ -3662,3 +3662,24 @@ test("#1406 the deleted-soon channel tip is deleted through the handler", async 
   expect(h.logs.filter((log) => log.event === "spam_deleted").map((log) => log.rule)).toEqual(["channel_tip"]);
   await h.stats.stop();
 });
+
+import { relayCrewIncident, relayGigIncidents } from "./fixtures/relay-job-bait";
+
+// #1410: the relayed forwards at their scores: the side gig kept at 0.3196 in production, the crew bait at 0.7387 forwarded on the
+// approved Laya model. Both go by their rule; under the 0.20 pattern floor they stay.
+test("#1410 the relayed crew bait and bare side gig are deleted through the handler", async () => {
+  const h = harness();
+  const forwarded = { forward_origin: { type: "user" as const, sender_user: forwardedUser, date: 1 } };
+  h.setAnswer(keepAt(0.3196));
+  await h.send({ text: relayGigIncidents[1], ...forwarded });
+  h.setAnswer(keepAt(0.7387));
+  await h.send({ chat: groupB, text: relayCrewIncident, ...forwarded });
+  h.setAnswer(keepAt(0.19));
+  const floor = await h.send({ chat: groupC, text: relayGigIncidents[0], ...forwarded });
+  expect(deleted(h)).toEqual([[group.id, 1], [groupB.id, 2]]);
+  expect(h.logs.filter((log) => log.event === "promo_pattern_detected").map((log) => [log.messageId, log.pattern, log.decision])).toEqual([
+    [1, "side_gig_offer", "pattern_delete"], [2, "crew_recruitment", "pattern_delete"], [floor, "side_gig_offer", "keep"],
+  ]);
+  expect(JSON.stringify(h.logs)).not.toContain("Подработка");
+  await h.stats.stop();
+});
