@@ -12,7 +12,8 @@ import { corpusAds, corpusKeeps, corpusKnownMatches, corpusKnownMisses, corpusRe
 import { adultPromoControls, adultPromoIncident, adultPromoIncidentButtons, adultPromoParaphrases, adultPromoReviewAds, lonelyBaitControls,
   lonelyBaitIncident, lonelyBaitParaphrases } from "./fixtures/adult-promo";
 import { adultCorpusAds, adultCorpusKeeps, adultCorpusKnownMatches, adultCorpusKnownMisses, type AdultCorpusItem } from "./fixtures/adult-promo-corpus";
-import { bookCopyControls, bookCopyFamily, bookCopyIncident, bookCopyLongReview, bookCopyParaphrases } from "./fixtures/book-copy-offer";
+import { bookCopyArchiveAds, bookCopyArchiveControls, bookCopyArchiveIncident, bookCopyControls, bookCopyFamily, bookCopyIncident, bookCopyLongReview,
+  bookCopyParaphrases } from "./fixtures/book-copy-offer";
 import { bookCorpusAds, bookCorpusKeeps, bookCorpusKnownMatches, bookCorpusKnownMisses } from "./fixtures/book-copy-corpus";
 import { profitTestimonialAnswer, profitTestimonialArrowAds, profitTestimonialControls, profitTestimonialEnglishGuardAds, profitTestimonialFamily,
   profitTestimonialFrDeControls, profitTestimonialFrDeIncidents, profitTestimonialFrDeParaphrases, profitTestimonialFrDePointerAds,
@@ -338,6 +339,33 @@ test("a free-copy offer answering another member's book request is a requested a
   expect(promoPattern(plain(bookCopyIncident, memberReply("Как дела у всех?")))).toBe(book);
 });
 
+test("the #1440 course-archive bait matches standalone, as a channel-post comment and forwarded, but not answering a request for course materials", () => {
+  for (const patch of [{}, channelReply, { isForwarded: true }]) expect(promoPattern(plain(bookCopyArchiveIncident, patch))).toBe(book);
+  for (const request of ["У кого есть записи курса по матану?", "Есть у кого архив курса по бирже?", "Скиньте, пожалуйста, материалы курса по крипте?"]) {
+    expect(promoPattern(plain(bookCopyArchiveIncident, memberReply(request)))).toBeUndefined();
+  }
+  // A bare course is a rate as often, so naming one is no request (as for the book bait before #1440).
+  expect(promoPattern(plain(bookCopyArchiveIncident, memberReply("У кого есть курс по крипте? Скиньте, пожалуйста")))).toBe(book);
+});
+
+test("a free-copy offer answering an exchange-rate question is no requested answer (#1440 review 3)", () => {
+  for (const question of ["Какой сегодня курс по ЦБ?", "Подскажите, какой курс по USDT на p2p?", "Кто знает курс по биткоину сейчас?",
+    "Ищу обменник, какой курс по рублю?", "Какой курс по сберу?", "Курс по тинькофф какой?", "Курс по наличке какой?", "А курс по крипте какой сейчас, биток упал?",
+    "Есть у кого курс доллара на сегодня?", "Ищу хороший курс USDT", "Ищу выгодный курс на юани, где?", "Кто знает, есть курс по сберу на сегодня?",
+    "Есть у кого записи курса доллара за год?", "Где найти архивный курс сбера?", "Есть у кого записи курса лечения антибиотиками?"]) {
+    expect(promoPattern(plain(bookCopyIncident, memberReply(question)))).toBe(book);
+    expect(promoPattern(plain(bookCopyArchiveIncident, memberReply(question)))).toBe(book);
+  }
+});
+
+test.each(bookCopyArchiveAds)("#1440 course-archive variant matches: %s", (text) => {
+  expect(promoPattern(plain(text))).toBe(book);
+});
+
+test("#1440 course-archive controls never match", () => {
+  expect(bookCopyArchiveControls.filter((text) => promoPattern(plain(text)) || promoPattern(plain(text, { isForwarded: true })))).toEqual([]);
+});
+
 test("the pinned free-copy review corpus keeps its exact outcome", () => {
   expect(bookCorpusAds.filter((text) => promoPattern(plain(text)) !== book)).toEqual(bookCorpusKnownMisses);
   expect(bookCorpusKeeps.filter((text) => promoPattern(plain(text)))).toEqual(bookCorpusKnownMatches);
@@ -357,7 +385,10 @@ test("free-copy matching stays fast on 4,096-character adversarial input", () =>
     "опять снова тот же вижу: ".repeat(164), "Опять снова снова снова снова: послушай ".repeat(103), "послушал " + "а ".repeat(2000) + "в аудио",
     "i just read the pdf rules, i can send it ".repeat(100),
     // A lead-in counts only before the first read verb (#153 review 6).
-    "а ".repeat(1000) + "послушал. опять: послушал ".repeat(80), "опять: послушал книгу, скину. ".repeat(136)].map((text) => text.slice(0, 4096));
+    "а ".repeat(1000) + "послушал. опять: послушал ".repeat(80), "опять: послушал книгу, скину. ".repeat(136),
+    // A course named before its verb is read over a bounded clause (#1440).
+    "архив с курсом ".repeat(273), "остался архив с курсом по " + "а ".repeat(2000) + "прошёл", "сейчас не нужен лежит. ".repeat(178),
+    "остался архив с курсом, прошёл. сейчас не нужен. могу перекинуть безвозмездно, пишите. ".repeat(46)].map((text) => text.slice(0, 4096));
   for (const text of inputs) {
     expect(fastest(() => promoPattern(plain(text)))).toBeLessThan(LINEAR_MS);
   }

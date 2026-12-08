@@ -994,9 +994,22 @@ function lonelyBait(raw: string, text: string): boolean {
 // What is reviewed: a book, an audio or text version of one, or a course the author took ("курс" alone is also a rate).
 // Bare "аудио" is a voice message, a podcast or a song as often: "Послушала голосовое, если кому надо, перешлю аудио".
 // A course of treatment is no course the author took: "Прошла курс ЛФК, если кому надо — скину".
-const COURSE_TAKEN = "‹(?:прош(?:ла|[её]л)|проходил\\p{L}*|закончил\\p{L}*|окончил\\p{L}*|прослушал\\p{L}*) (?:[\\p{L}-]+ )?курс(?! (?:лечени|антибиот|терапи|уколов|капельниц|массаж|лфк|реабилит|физио|витамин|при[её]ма|процедур))";
+const NOT_TREATMENT = "(?! (?:по )?(?:лечени|антибиот|терапи|уколов|капельниц|массаж|лфк|реабилит|физио|витамин|при[её]ма|процедур))";
+// An archive of a rate is no course either: "Архив курса доллара за год", "Записи курсов валют ЦБ" (a course goes "по …").
+const NOT_RATE = "(?! (?:по цб|цб|валют|доллар|евро|рубл|юан|usdt|usd|eur|биткоин|битк|btc|бакс|тенге|гривн|обмен|акци))";
+const COURSE_TAKEN = `‹(?:прош(?:ла|[её]л)|проходил\\p{L}*|закончил\\p{L}*|окончил\\p{L}*|прослушал\\p{L}*) (?:[\\p{L}-]+ )?курс${NOT_TREATMENT}`;
+// #1440: a kept archive names the course first and takes it later in the sentence: "У меня остался архив с курсом по крипте,
+// когда-то сам полностью прошёл". "Курс" alone is a rate ("Курс по ЦБ прошёл отметку"), so the container names it. Members
+// keep course notes too ("Остались записи курса по матанализу, сам прошёл… могу скинуть"), so it counts only offered free.
+const COURSE_ARCHIVE = `‹(?:архив|материал|запис|видеоурок|урок)\\p{L}* (?:(?:с|со|из|от|к|по) )?курс\\p{L}*(?!\\p{L})${NOT_TREATMENT}${NOT_RATE}[^.!?\\n]{0,80}?‹(?:прош(?:ла|[её]л)|проходил\\p{L}*|закончил\\p{L}*|изучил\\p{L}*)`;
+const ARCHIVE = re(COURSE_ARCHIVE);
+// Free is said of the copy, not of the course: "Прошёл бесплатный курс по Python… могу скинуть" is a member's share.
+const FREE = re("‹(?:(?:бесплатн|безплатн)(?:о|\\p{L}*(?! (?:[\\p{L}-]+ )?курс))|безвозмездн\\p{L}*|даром|задаром|за спасибо|free)›");
 const WORK = any("‹(?:книг|книжк|аудиокни|аудиоверси|аудио[- ]?формат|автобиограф|литератур)\\p{L}*", "‹(?:озвучк\\p{L}*|в аудио)›",
-  "‹(?:текстов|электронн|печатн|бумажн)\\p{L}* (?:верси|вариант|формат)|‹электронк\\p{L}*", COURSE_TAKEN,
+  "‹(?:текстов|электронн|печатн|бумажн)\\p{L}* (?:верси|вариант|формат)|‹электронк\\p{L}*", COURSE_TAKEN, COURSE_ARCHIVE,
+  // A request names the course's materials: "У кого есть записи курса по матану?". A bare course is a rate as often ("Есть у
+  // кого курс доллара на сегодня?", "Какой курс по сберу?"), so "У кого есть курс по крипте?" is no request for one.
+  `‹(?:архив(?!н)|материал|запис)\\p{L}* (?:(?:с|со|из|от|к|по) )?курс\\p{L}*(?!\\p{L})${NOT_TREATMENT}${NOT_RATE}`,
   "‹(?:books?|audiobooks?|audio ?versions?|e-?books?|novels?|memoirs?|biograph\\p{L}*|pdf|epub|fb2|audible)›", "(?<!‹of )‹courses?›");
 // To start the check the book itself is named: in Russian a format, a voice-over or an e-mail is a document or a film as
 // often ("Прошла собеседование. Есть pdf со списком документов", "электронный вариант протокола", "понравилась озвучка",
@@ -1026,7 +1039,7 @@ function titled(raw: string): boolean {
     return next === undefined || AFTER_TITLE.test(next);
   });
 }
-const namesBook = (told: string, raw = "") => BOOK.test(told) || IN_AUDIO.test(told) && !RECORDING.test(told)
+const namesBook = (told: string, raw = "", free = false) => BOOK.test(told) || free && ARCHIVE.test(told) || IN_AUDIO.test(told) && !RECORDING.test(told)
   || !/\p{Script=Cyrillic}/u.test(told) && FILE_FORMAT.test(told) && !DOCUMENT.test(told) && titled(raw);
 // The author read, heard or took it, or praises it: "послушал", "слушал аудиокнигу", "открыл для себя", "понравилась",
 // "I just finished", "highly recommend".
@@ -1040,16 +1053,16 @@ const TITLED = re(`(?:${CONSUMED.source})\\s?[«"“„](?!\\s?(?:положен
 const LONG_TITLE = re(`(?:${TITLED.source})[^«»"“”„\n]{1,200}?\\s[^«»"“”„\n]{1,200}?[»"“”]`);
 // A first-person offer to send it: "могу скинуть", "готов поделиться", "отправлю", "перешлю", "I can send", "I'll share".
 // "не могу скинуть" refuses.
-const SEND = "(?:скинуть|кинуть|переслать|отправить|прислать|выслать|сбросить|поделиться)";
+const SEND = "(?:скинуть|кинуть|перекинуть|переслать|отправить|прислать|выслать|сбросить|поделиться)";
 const COPY_OFFER = re(`(?<!‹(?:не|ни)\\s)‹(?:могу|можем|готов[аы]?|с радостью|охотно)(?: [\\p{L}-]+){0,2}? ${SEND}›`
-  + "|(?<!‹(?:не|ни)\\s)‹(?:скину|кину|закину|перешлю|отправлю|пришлю|вышлю|сброшу|поделюсь|скидываю|кидаю|пересылаю|отправляю|высылаю)›|‹" + SEND + " (?:могу|можем)›|‹кому (?:скинуть|переслать|отправить|прислать)›|‹делюсь (?:с желающими|со всеми|бесплатно)›"
+  + "|(?<!‹(?:не|ни)\\s)‹(?:скину|кину|закину|перекину|перешлю|отправлю|пришлю|вышлю|сброшу|поделюсь|скидываю|кидаю|пересылаю|отправляю|высылаю)›|‹" + SEND + " (?:могу|можем)›|‹кому (?:скинуть|переслать|отправить|прислать)›|‹делюсь (?:с желающими|со всеми|бесплатно|безвозмездно)›"
   // "DM me for the PDF", "Message me if you want a copy".
   + "|‹(?:dm|pm|message|text|write) me (?:for|if you want) (?:the |a |an )?(?:pdf|cop(?:y|ies)|files?|audiobook|e-?book|mp3|audio(?: version)?|text version)›"
   + "|‹(?:i can|i could|i['’]ll|i will) (?:dm|pm|message) you›|‹(?:i can|i could|i['’]ll|i will|i['’]d (?:be )?(?:happy|glad) to|i['’]d love to|happy to|glad to|ready to|(?<!‹(?:you|we|they|he|she|anyone|someone|who)\\s)can) (?:gladly |happily |also |totally )?(?:send|share|forward|email)›", "giu");
 // What it sends must be the copy: nothing more in the clause ("могу скинуть.", "отправлю, пишите"), or the work, a format,
 // a recipient, a DM or "free" within a few filler words ("скину аудиоверсию", "перешлю в лс", "I'll send it to anyone").
 const FILLER = "(?:и|полн\\p{L}*|каждому|любому|всякому|тем|тому|её|его|их|вам|тебе|всем|все|всю|весь|эту|этот|это|вами|всеми|целиком|сразу|тоже|также|обе|оба|свою|свой|мою|мой|в|на|с|со|по|завтра|сегодня|вечером|позже|it|them|this|that|the|a|an|you|over|along|both|to|with|one|later|today|tonight)";
-const COPY_WORD = "(?:книг|книжк|аудио|текст|файл|pdf|пдф|epub|fb2|mp3|запис|урок|материал|верси|вариант|формат|электрон|кому|желающ|лс|(?<=‹(?:в|на|in|on|via) )(?:телег\\p{L}*|почт\\p{L}*|тг›|вотсап|ватсап|whatsapp|telegram)|your way|л\\.с|личк|личн|директ|бесплатн|даром|если|audio|text|files?›|pdf|epub|mp3|cop(?:y|ies)›|e-?books?›|books?›|recordings?›|lessons?›|materials?›|versions?›|anyone|anybody|whoever|everyone|if›|dm›|pm›|inbox|free›)";
+const COPY_WORD = "(?:книг|книжк|аудио|текст|файл|pdf|пдф|epub|fb2|mp3|запис|урок|материал|верси|вариант|формат|электрон|кому|желающ|лс|(?<=‹(?:в|на|in|on|via) )(?:телег\\p{L}*|почт\\p{L}*|тг›|вотсап|ватсап|whatsapp|telegram)|your way|л\\.с|личк|личн|директ|бесплатн|безплатн|безвозмездн|даром|если|audio|text|files?›|pdf|epub|mp3|cop(?:y|ies)›|e-?books?›|books?›|recordings?›|lessons?›|materials?›|versions?›|anyone|anybody|whoever|everyone|if›|dm›|pm›|inbox|free›)";
 const A_COPY = re(`^(?:\\s?${FILLER}›){0,3}\\s?(?:$|[.!…)\\n—–-]|,(?!\\s?(?:(?:на|в|во|с|о|об|про|у|из|для|at|on|in|from) )?(?:кто(?! (?:напиш|пиш|хоч|захоч|интерес|заинтерес|нужн|надо))|who(?! (?:wants|is interested|needs))|где|куда|откуда|о ч[её]м|про что|что|как|(?:в )?как(?:ой|ая|ое|ие|ом|их|ую)|сколько|когда|where|what|how|when)›)|${COPY_WORD})`);
 // Interest or a DM: "если кому интересно", "кому интересно", "если есть желание", "пишите в личку", "if anyone's interested".
 const INTEREST = any("‹(?:если|кому|кто|кого)(?:[- ](?:то|нибудь|либо))?(?: [\\p{L}-]+){0,2}? (?:интересн\\p{L}*|надо|нужн\\p{L}*|хочет|хотите|захочет|интересует|заинтересова\\p{L}*)›",
@@ -1063,7 +1076,7 @@ const BOOK_REQUEST = any("‹(?:скиньте|киньте|пришлите|п�
   "‹поделитесь (?:[\\p{L}-]+ )?(?:книг|аудио|ссылк|pdf|файл)", "‹(?:looking for|does anyone have|anyone have|anybody have|(?:can|could) (?:someone|anyone|anybody)|(?:please )?send me(?! (?:a |an )?(?:dm|pm|message|text|line)›))›",
   "‹(?:в обмен|взамен|обменя(?:ю|юсь|емся)|поменя(?:ю|юсь|емся)|меняю|меняюсь|in exchange|swap(?:ping)? for|trade (?:it |them )?for)›",
   // A paper book is given away or sold, not a copy sent: "Книга в хорошем состоянии, могу отправить", "Книжка бумажная".
-  "‹(?:в (?:хорошем|отличном|идеальном|новом|нормальном) состоянии|бумажн(?:ая|ую|ой|ые|ых|ом)?›(?! (?:и|или) электрон)|отда(?:м|ю) (?:даром|бесплатно|в добрые)|самовывоз)");
+  "‹(?:в (?:хорошем|отличном|идеальном|новом|нормальном) состоянии|бумажн(?:ая|ую|ой|ые|ых|ом)?›(?! (?:и|или) электрон)|отда(?:м|ю) (?:даром|бесплатно|в добрые)|самовывоз|остал(?:ась|ись) (?:(?!электрон|аудио(?:кни|верси|формат|›))[\\p{L}-]+ ){0,2}?(?:книг|книжк|учебник)\\p{L}*›(?! (?:в|на) (?:pdf|пдф|электрон|epub|fb2)))");
 // Reports, rules and reminders about it: "Опять боты пишут: послушал книгу, могу скинуть", "такие сообщения удаляем",
 // "Offers like this get you banned". English "bot" is left out: "вот" folds to it. A lead-in pastes the ad, so a read or
 // listen verb follows its colon ("Опять: послушал книгу…") and no read work comes before it: a review's own colon tells a
@@ -1088,28 +1101,29 @@ const BOOK_REPORT = any("‹кто ещ[её] (?:[\\p{L}-]+ )?получ\\p{L}*"
 // скину", "Рецепт пирога могу скинуть", "Могу скинуть, если кому интересно, название" and "расскажу, сколько скину"
 // send something else.
 const WORDS = /[\p{L}\p{N}]+/gu;
-const COPY_NAME = re("^(?:книг|книжк|аудио|текст|электрон|файл|пдф|запис|урок|материал|верси|вариант|формат|озвучк|курс|биограф|автобиограф|литератур"
+const COPY_NAME = re("^(?:книг|книжк|аудио|текст|электрон|файл|архив|пдф|запис|урок|материал|верси|вариант|формат|озвучк|курс|биограф|автобиограф|литератур"
   + "|(?:books?|audiobooks?|ebooks?|cop(?:y|ies)|files?|recordings?|lessons?|materials?|versions?|formats?|courses?|audio|pdf|epub|mp3|fb2|novels?|memoirs?)$)");
 const BOOK_NAME = re("^(?:книг|книжк|аудиокни|аудиоверси|озвучк|курс|биограф|автобиограф|литератур|(?:books?|audiobooks?|ebooks?|courses?|novels?|memoirs?)$)");
 const READ_WORD = re("^(?:(?:по|про|до|пере)?слуша(?:л|ла|ли|ю)|(?:про|до|пере)?чита(?:л|ла|ли|ю)|прочл[аи]?|прочел|понравил\\p{L}*|зашл[аои]|советую|рекомендую|мотивир\\p{L}*|вдохновля\\p{L}*"
   + "|открыл\\p{L}*|закончил\\p{L}*|read|listened|listening|finished|loved|enjoyed|liked|discovered|recommend|devoured|changed|changing)$");
 const BETWEEN_WORD = re(`^(?:${FILLER.slice(3, -1)}|если|кому|кто|кого|то|нибудь|либо|интересн\\p{L}*|надо|нужн\\p{L}*|хоч\\p{L}*|хотите|захочет|интересует`
   + "|заинтересова\\p{L}*|есть|будет|желани\\p{L}*|интерес|желающ\\p{L}*|пиш\\p{L}*|напиш\\p{L}*|обращайтесь|лс|л|личк\\p{L}*|личн\\p{L}*|сообщени\\p{L}*"
-  + "|директ|телег\\p{L}*|почт(?:а|е|у|ы)?|тг|так|сохранил\\p{L}*|вотсап|ватсап|ещ[её]|могу|можем|готов\\p{L}*|радостью|удовольствием|охотно|бесплатно|даром|и|а|или|у|меня|я|мне|же|тоже|что"
+  + "|директ|телег\\p{L}*|почт(?:а|е|у|ы)?|тг|так|сохранил\\p{L}*|вотсап|ватсап|ещ[её]|могу|можем|готов\\p{L}*|радостью|удовольствием|охотно|бесплатно|безплатно|безвозмездно|даром|и|а|или|у|меня|я|мне|же|тоже|что"
   + "|виде|очень|прям|просто|реально|всем|всеми|вами|хорош\\p{L}*|отличн\\p{L}*|полезн\\p{L}*|помогл\\p{L}*|огонь|супер|класс|кстати|она|он|was"
   + "|i|ll|s|re|m|ve|d|have|got|is|are|if|anyone|anybody|someone|somebody|want|wants|need|needs|interested|let|me|know|and|just|dm|pm|message|text|write"
   + "|hit|up|so|also|happy|glad|can|could|would|will|be|really|highly|honestly|like|way|your|whoever|everyone|free|for|who|or|too|great|amazing|gladly"
   + "|happily|send|share|good|nice|there|in|private|messages|dms|available)$");
 const COORD = re("‹(?:и|а|но|and|but)›");
-const HAS_WORD = re("^(?:есть|have|has|got)$");
+const TOOK_WORD = re("^(?:прош(?:ла|[её]л)|изучил\\p{L}*|разобрал\\p{L}*)$");
+const HAS_WORD = re("^(?:есть|остал(?:ся|ась|ось|ись)|have|has|got)$");
 const INTEREST_CLAUSE = re("^\\s?(?:если|кому|кто|желающ|if|whoever|anyone|anybody)›");
 const plainWords = (text: string) => [...text.matchAll(WORDS)].every(([word]) => BETWEEN_WORD.test(word) || READ_WORD.test(word) || COPY_NAME.test(word));
 // The work's clause reads or has the work itself: after "есть" only plain words ("Есть хорошая аудиоверсия", not "Есть
 // таблица из книги"), and a read thing is no podcast, article or review of the work ("Послушала подкаст про книгу").
 const OF_IT = re("‹(?:про|о|об|на|по|из|от|к|с|со|для|about|of|from|for|with)(?:\\s(?:эт\\p{L}*|т(?:у|ой|ого|от)|н(?:её|ее|ей|его|ему)|the|a|an|this|that))?\\s?$");
-function readsIt(head: string): boolean {
+function readsIt(head: string, free: boolean): boolean {
   const words = [...head.matchAll(WORDS)];
-  const at = words.reduce((found, [word], i) => READ_WORD.test(word) || HAS_WORD.test(word) ? i : found, -1);
+  const at = words.reduce((found, [word], i) => READ_WORD.test(word) || HAS_WORD.test(word) || free && TOOK_WORD.test(word) ? i : found, -1);
   if (at < 0) return false;
   const tail = head.slice(words[at]!.index + words[at]![0].length);
   return plainWords(tail) || !HAS_WORD.test(words[at]![0]) && !OF_IT.test(tail);
@@ -1117,9 +1131,10 @@ function readsIt(head: string): boolean {
 // A statement between praises the work, naming nothing after its verb: "Зашло на ура", "Некоторые главы послушал дважды",
 // not "Очень понравился рецепт шарлотки".
 const PRAISE_TAIL = re("^\\s?(?:в|во|на|с|со|для|за|по|от|до|из|у|при|без|in|on|at|from|for|during|my|our|every|не|несколько|дважды|трижды|залпом|взахл\\p{L}*|много\\p{L}*|глав\\p{L}*|мысл\\p{L}*|иде\\p{L}*|част\\p{L}*|момент\\p{L}*|подход\\p{L}*|автор\\p{L}*|подач\\p{L}*|изложени\\p{L}*|стил\\p{L}*|chapters?|ideas?|parts?)›");
-function praisesIt(part: string): boolean {
+const TOOK_LEAD = re("^(?:когда|то|сам|сама|сами|полностью|целиком|весь|всё|все|его|её|ее|и|уже|давно|в|году|\\p{N}+)$");
+function praisesIt(part: string, free: boolean): boolean {
   const words = [...part.matchAll(WORDS)];
-  const at = words.reduce((found, [word], i) => READ_WORD.test(word) ? i : found, -1);
+  const at = words.reduce((found, [word], i) => READ_WORD.test(word) || free && TOOK_WORD.test(word) && words.slice(0, i).every(([w]) => TOOK_LEAD.test(w) || TOOK_WORD.test(w)) ? i : found, -1);
   if (at < 0) return false;
   const tail = part.slice(words[at]!.index + words[at]![0].length);
   return plainWords(tail) || PRAISE_TAIL.test(tail);
@@ -1151,12 +1166,14 @@ const OFFERS = re(COPY_OFFER.source, "iu");
 // What a review's middle tells: the work or what it did ("Это база…", "После неё…", "Книга про то…", "Автор разбирает…",
 // "Дом теперь другой!"), what anyone starts to notice ("Начинаешь замечать…", "ловишь себя…", "You start noticing…"), what
 // the author made of it ("Многое переосмыслил"), praise or the reading ("Очень понравилось", "Слушал в машине"), or a word or
-// three ("Сильно.", "Очень отрезвляет."). Anything else ("Подруга подсказала психолога", "Открыла вклад в Тинькофф",
+// three ("Сильно.", "Очень отрезвляет."), or only that the author no longer needs it ("Сейчас уже не нужны", "Просто лежит без
+// дела", #1440; not "Коляска больше не нужна"). Anything else ("Подруга подсказала психолога", "Открыла вклад в Тинькофф",
 // "Пользуюсь приложухой для бюджета", "I found a great planner") tells of something else the offer may send.
 const REFLECTS = any("‹(?:эт(?:о|а|от|у|ой|им|ого)|она|её|ее|неё|нее|ней|нею|он|его|него|нём|нем|теперь|после|по-другому|иначе)›",
   "‹(?:книг|книжк|автор|вывод|мысл|иде|глав|литератур)\\p{L}*", "‹[\\p{L}-]+(?:ешь|ёшь|ишь)(?:ся)?›",
-  "‹(?:переосмысл|понял|осозна|задумал|узнал|заметил|пересмотрел|поменял|изменил|перевернул|цепля|зацепил)\\p{L}*",
+  "‹помог мне›", "‹(?:переосмысл|понял|осозна|задумал|узнал|заметил|пересмотрел|поменял|изменил|перевернул|цепля|зацепил)\\p{L}*",
   "‹(?:it|this|the book|the author|after it|differently|you (?:start|notice|realize|realise|see|begin|catch|understand)\\p{L}*)›");
+const UNNEEDED = re("^(?:сейчас|теперь|уже|больше|давно|мне|просто|так|и|не|нуж(?:ен|на|но|ны)|лежит|пылится|без|дела)$");
 const AUTHOR = re("^\\s?[\\p{L}-]+(?:\\s[\\p{L}-]+){0,2}\\s?$");
 // When the review read it: "Недавно дочитал", "На днях прочитала", "Наконец дослушал".
 const WHEN = re("‹(?:недавно|вчера|наконец|на днях|только что|сегодня|на выходных|за выходные|recently|finally|yesterday)›", "giu");
@@ -1191,20 +1208,20 @@ function acts(part: string): boolean {
   return words.some((word, i) => (PAST.test(word) && !KEPT_PAST.test(word) && !read(word, i) || DONE.test(word) && !KEPT_DONE.test(word))
     && !NOT.test(words[i - 1] ?? ""));
 }
-function reviewsThenOffers(head: string, readsTitle: boolean): boolean {
+function reviewsThenOffers(head: string, readsTitle: boolean, free: boolean): boolean {
   const parts = sentences(head);
   const own = /[.!?\n]\s*$/u.test(parts.at(-1) ?? "") ? "" : parts.pop()!;
   if (!plainWords(own)) return false;
-  const at = parts.findIndex((part) => CONSUMED.test(part) && (namesBook(part) || readsTitle));
-  return at >= 0 && pointsBack(parts.slice(0, at + 1).join(""), readsTitle)
+  const at = parts.findIndex((part) => CONSUMED.test(part) && (namesBook(part, "", free) || readsTitle));
+  return at >= 0 && pointsBack(parts.slice(0, at + 1).join(""), readsTitle, free)
     && parts.slice(at + 1).every((part) => {
       const words = [...part.matchAll(WORDS)].map(([word]) => word);
-      return (REFLECTS.test(part) || CONSUMED.test(part) || words.length <= 3) && !acts(part) && !OTHER_THING.test(part) && !INTEREST.test(part) && !OFFERS.test(part)
+      return (REFLECTS.test(part) || CONSUMED.test(part) || words.length <= 3 || free && words.every((word) => UNNEEDED.test(word))) && !acts(part) && !OTHER_THING.test(part) && !INTEREST.test(part) && !OFFERS.test(part)
         && words.every((word) => !COPY_NAME.test(word) || BOOK_NAME.test(word))
         && (!HAS_OTHER.test(part) || words.some((word) => BOOK_NAME.test(word)));
     });
 }
-function sendsTheWork(told: string, start: number, end: number, longTitle: boolean): boolean {
+function sendsTheWork(told: string, start: number, end: number, longTitle: boolean, free: boolean): boolean {
   // A copy named ends the check at the end of its clause: "скину аудиоверсию, пишите", not "скину файл с дневником".
   let named = false;
   // An offer ending its line sends what the next line names: "Если кому надо, могу скинуть\nрецепт хлеба".
@@ -1218,10 +1235,10 @@ function sendsTheWork(told: string, start: number, end: number, longTitle: boole
   }
   // The work is named close by; the bound keeps many offers in a long text linear.
   const window = (size: number) => start > size ? told.slice(start - size, start).replace(/^[\p{L}\p{N}]+/u, "") : told.slice(0, start);
-  return named || pointsBack(window(400)) || reviewsThenOffers(window(1000), longTitle);
+  return named || pointsBack(window(400), false, free) || reviewsThenOffers(window(1000), longTitle, free);
 }
 // What stands before an offer points back at the work.
-function pointsBack(before: string, authored = false): boolean {
+function pointsBack(before: string, authored: boolean, free: boolean): boolean {
   const words = [...before.matchAll(WORDS)];
   const last = (test: RegExp) => words.filter(([word]) => test.test(word)).at(-1);
   const anchor = last(COPY_NAME) ?? last(READ_WORD);
@@ -1242,8 +1259,8 @@ function pointsBack(before: string, authored = false): boolean {
     && !(authored && AUTHOR.test(named!) && !OTHER_THING.test(named!) && !OF_IT.test(named!))) return false;
   // A format, unlike the book, has no author or title after it: "Есть pdf с билетами ПДД" sends the tickets.
   if (COPY_NAME.test(anchor[0]) && !BOOK_NAME.test(anchor[0]) && !plainWords(named!)) return false;
-  return plainWords(clause(before)) && (plainWords(authored ? head.replace(WHEN, " ") : head) || readsIt(head)) && clauses.every((part) => plainWords(part)
-    || !INTEREST_CLAUSE.test(part) && praisesIt(part));
+  return plainWords(clause(before)) && (plainWords(authored ? head.replace(WHEN, " ") : head) || readsIt(head, free)) && clauses.every((part) => plainWords(part)
+    || !INTEREST_CLAUSE.test(part) && praisesIt(part, free));
 }
 
 function bookCopyOffer(message: ModerationMessage, raw: string, text: string): boolean {
@@ -1251,9 +1268,11 @@ function bookCopyOffer(message: ModerationMessage, raw: string, text: string): b
   const told = sentences(text).filter((part) => !isQuestion(part)).join("");
   const readsTitle = TITLED.test(promoText(raw));
   const readsLongTitle = LONG_TITLE.test(promoText(raw));
-  if (!namesBook(told, raw) && !readsTitle || !CONSUMED.test(told) || !INTEREST.test(told) && !callsToDm(told)) return false;
+  // #1440: a course taken by a later verb, or a copy no longer needed, counts only offered free (see COURSE_ARCHIVE).
+  const free = sentences(told).some((part) => OFFERS.test(part) && FREE.test(part));
+  if (!namesBook(told, raw, free) && !readsTitle || !CONSUMED.test(told) || !INTEREST.test(told) && !callsToDm(told)) return false;
   if (![...told.matchAll(COPY_OFFER)].some((match) => A_COPY.test(told.slice(match.index + match[0].length, match.index + match[0].length + 60))
-    && sendsTheWork(told, match.index, match.index + match[0].length, readsLongTitle))) return false;
+    && sendsTheWork(told, match.index, match.index + match[0].length, readsLongTitle, free))) return false;
   return !answersRequest(message, (source) => WORK.test(source));
 }
 
