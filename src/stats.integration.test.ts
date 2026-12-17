@@ -7,6 +7,10 @@ if (databaseUrl && !["/jev_stats_test", "/jev_ticket5_test"].includes(new URL(da
   throw new Error("TEST_DATABASE_URL must target jev_stats_test or jev_ticket5_test");
 }
 const integrationTest = databaseUrl ? test : test.skip;
+// Fixture times a day back from now, inside the dedupe retention window: fixed dates aged out of it and the
+// prune then let a retry count again.
+const day = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+const at = (time: string) => `${day}T${time}`;
 
 integrationTest("runs the idempotent migration and persists restart-safe deletion totals", async () => {
   const chatId = "-9223372036854775707";
@@ -14,17 +18,17 @@ integrationTest("runs the idempotent migration and persists restart-safe deletio
   const firstBatch: StatsBatch = {
     chats: [{
       chatId,
-      firstSeenAt: "2026-09-18T01:00:00.000Z",
-      lastSeenAt: "2026-09-18T01:00:00.000Z",
+      firstSeenAt: at("01:00:00.000Z"),
+      lastSeenAt: at("01:00:00.000Z"),
       chatType: "supergroup",
       membershipActive: true,
     }],
-    deletions: [{ chatId, messageId, deletedAt: "2026-09-18T01:00:01.000Z" }],
+    deletions: [{ chatId, messageId, deletedAt: at("01:00:01.000Z") }],
     classificationAttempts: [{
       chatId,
       messageId,
       updateId: "9223372036854775003",
-      attemptedAt: "2026-09-18T01:00:00.500Z",
+      attemptedAt: at("01:00:00.500Z"),
     }],
   };
 
@@ -36,8 +40,8 @@ integrationTest("runs the idempotent migration and persists restart-safe deletio
   await restartedStore.writeBatch({
     chats: [{
       chatId,
-      firstSeenAt: "2026-09-18T01:00:00.000Z",
-      lastSeenAt: "2026-09-18T02:00:00.000Z",
+      firstSeenAt: at("01:00:00.000Z"),
+      lastSeenAt: at("02:00:00.000Z"),
       chatType: "supergroup",
       membershipActive: false,
     }],
@@ -64,8 +68,8 @@ integrationTest("runs the idempotent migration and persists restart-safe deletio
     successful_deletions: "1",
     processed_messages: "1",
   });
-  expect(new Date(row.rows[0].first_seen_at).toISOString()).toBe("2026-09-18T01:00:00.000Z");
-  expect(new Date(row.rows[0].last_seen_at).toISOString()).toBe("2026-09-18T02:00:00.000Z");
+  expect(new Date(row.rows[0].first_seen_at).toISOString()).toBe(at("01:00:00.000Z"));
+  expect(new Date(row.rows[0].last_seen_at).toISOString()).toBe(at("02:00:00.000Z"));
   expect(aggregate.rows[0]?.total).toBe("1");
 });
 
@@ -89,9 +93,9 @@ integrationTest("a commit-uncertain retry cannot double-count a deletion", async
     chatId,
     messageId,
     updateId: "9223372036854775004",
-    attemptedAt: new Date("2026-09-18T02:59:59Z"),
+    attemptedAt: new Date(at("02:59:59Z")),
   });
-  stats.recordDeletion({ chatId, messageId, deletedAt: new Date("2026-09-18T03:00:00Z") });
+  stats.recordDeletion({ chatId, messageId, deletedAt: new Date(at("03:00:00Z")) });
   await stats.flush();
   await stats.flush();
   await stats.stop();

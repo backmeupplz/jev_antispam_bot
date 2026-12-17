@@ -1,7 +1,7 @@
 import { expect, setSystemTime, test } from "bun:test";
 import { AUDIT_CHAT_ID, type DeletionAudit } from "./audit-outbox";
 import { Bot } from "grammy";
-import type { Message, Update, UserFromGetMe } from "grammy/types";
+import type { Message, Update, BotFullInfo } from "grammy/types";
 import { currentTelegramLinks, type PageRequest } from "./telegram-preview";
 import type { SpamCache } from "./spam-cache";
 import { registerBotHandlers } from "./bot";
@@ -50,12 +50,13 @@ import { mindsetHookAnswer, mindsetHookControls, mindsetHookIncident, mindsetHoo
 import { PROFILE_TEXT_LIMIT } from "./profile";
 import { debtAnswer, debtHelpIncident, debtQuestion, dmAnswer, dmQuestion, earningQuestion, friendDebtHelp, hiringPost, moneyBaitControls, moneyBaitScores, moneyTroubleIncident, moneyTroubleScore, moveRequest, oddJobIncident, oddJobOpeners, quickMoneyIncident, seekerStatement, sideGigBait } from "./fixtures/money-bait";
 
-const botInfo: UserFromGetMe = {
+const botInfo: BotFullInfo = {
   id: 99, is_bot: true, first_name: "Moderator", username: "moderator_bot",
   can_join_groups: true, can_read_all_group_messages: true, supports_inline_queries: false,
   can_connect_to_business: false, has_main_web_app: false,
   has_topics_enabled: false, allows_users_to_create_topics: false,
   can_manage_bots: false, supports_join_request_queries: false,
+  supports_guest_queries: false, needs_inline_query_location: false, has_topic_sidebar: false,
 };
 const group = { id: -1001, type: "supergroup" as const, title: "private group title" };
 const channel = { id: -2001, type: "channel" as const, title: "private channel identity" };

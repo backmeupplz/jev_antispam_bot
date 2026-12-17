@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { Bot } from "grammy";
-import type { Message, UserFromGetMe } from "grammy/types";
+import type { Message, BotFullInfo } from "grammy/types";
 import { registerBotHandlers } from "./bot";
 import { previewAdText, previewFixtures, previewMessage } from "./fixtures/preview-amplification";
 import { toModerationMessage } from "./message";
@@ -69,11 +69,12 @@ test("strict parser gates current deletion and selects only independently linked
   }
 });
 
-const botInfo: UserFromGetMe = {
+const botInfo: BotFullInfo = {
   id: 99, is_bot: true, first_name: "Moderator", username: "moderator_bot",
   can_join_groups: true, can_read_all_group_messages: true, supports_inline_queries: false,
   can_connect_to_business: false, has_main_web_app: false, has_topics_enabled: false,
   allows_users_to_create_topics: false, can_manage_bots: false, supports_join_request_queries: false,
+  supports_guest_queries: false, needs_inline_query_location: false, has_topic_sidebar: false,
 };
 
 for (const missingLink of [false, true]) {

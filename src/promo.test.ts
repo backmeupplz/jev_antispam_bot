@@ -119,7 +119,8 @@ test('jev: promos only in private /start and /status, arrivals, use, blocks', as
     await promo.refresh()
     const me = { id: 99, is_bot: true as const, first_name: 'Jev', username: 'jev_antispam_bot', can_join_groups: true,
       can_read_all_group_messages: true, supports_inline_queries: false, can_connect_to_business: false, has_main_web_app: false,
-      has_topics_enabled: false, allows_users_to_create_topics: false, can_manage_bots: false, supports_join_request_queries: false }
+      has_topics_enabled: false, allows_users_to_create_topics: false, can_manage_bots: false, supports_join_request_queries: false,
+      supports_guest_queries: false, needs_inline_query_location: false, has_topic_sidebar: false }
     const bot = new Bot('123:local-test-only', { botInfo: me })
     const calls: { method: string; payload: Record<string, unknown> }[] = []
     bot.api.config.use(async (_prev, method, payload) => {

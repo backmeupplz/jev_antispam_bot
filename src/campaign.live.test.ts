@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { Bot } from "grammy";
-import type { Message, Update, UserFromGetMe } from "grammy/types";
+import type { Message, Update, BotFullInfo } from "grammy/types";
 import { registerBotHandlers } from "./bot";
 import { APPROVED_MODEL } from "./policy";
 import { JevSpamClassifier } from "./spam";
@@ -13,7 +13,7 @@ const url = process.env.JEV_URL;
 const liveTest = process.env.RUN_LIVE_LAYA === "1" && url ? test : test.skip;
 const group = { id: -1002, type: "supergroup" as const, title: "Synthetic discussion" };
 const channel = { id: -1003, type: "channel" as const, title: "Synthetic channel" };
-const botInfo = { id: 99, is_bot: true, first_name: "Moderator", username: "moderator_bot" } as UserFromGetMe;
+const botInfo = { id: 99, is_bot: true, first_name: "Moderator", username: "moderator_bot" } as BotFullInfo;
 
 function handler(bio?: string) {
   const bot = new Bot("123:local-test-only", { botInfo });

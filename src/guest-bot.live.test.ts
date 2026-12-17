@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { Bot } from "grammy";
-import type { Message, Update, UserFromGetMe } from "grammy/types";
+import type { Message, Update, BotFullInfo } from "grammy/types";
 import { registerBotHandlers } from "./bot";
 import { APPROVED_MODEL } from "./policy";
 import { JevSpamClassifier } from "./spam";
@@ -13,7 +13,7 @@ import { chatMovedControls, chatMovedFamily, chatMovedModelOnly, chatMovedIncide
 const url = process.env.JEV_URL;
 const liveTest = process.env.RUN_LIVE_LAYA === "1" && url ? test : test.skip;
 const group = { id: -1002, type: "supergroup" as const, title: "Synthetic discussion" };
-const botInfo = { id: 99, is_bot: true, first_name: "Moderator", username: "moderator_bot" } as UserFromGetMe;
+const botInfo = { id: 99, is_bot: true, first_name: "Moderator", username: "moderator_bot" } as BotFullInfo;
 const member = { id: 12, is_bot: false, first_name: "member" };
 const guestBot = { id: 7_700_000_001, is_bot: true, first_name: "guest", username: "TURAN732_BOT" };
 const helperBot = { id: 7_700_000_002, is_bot: true, first_name: "helper", username: "helper_bot" };

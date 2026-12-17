@@ -1,6 +1,6 @@
 import { expect, setSystemTime, test } from "bun:test";
 import { Bot } from "grammy";
-import type { Message, Update, UserFromGetMe } from "grammy/types";
+import type { Message, Update, BotFullInfo } from "grammy/types";
 import type { DeletionAudit } from "./audit-outbox";
 import { registerBotHandlers } from "./bot";
 import { GuestReplyLinks, guestBotCaller } from "./guest-bot";
@@ -12,7 +12,7 @@ import { chatMovedIncident, chatMovedLink, guestSummon } from "./fixtures/chat-m
 // #668: a hijacked member summons a guest bot ("@TURAN732_BOT"); the bot replies as itself "for" that member with the
 // "chat is moving, tap this text, press Start" lure. Real grammY handlers, updates through bot.handleUpdate, Telegram and the
 // model mocked at their boundaries.
-const botInfo = { id: 99, is_bot: true, first_name: "Moderator", username: "moderator_bot" } as UserFromGetMe;
+const botInfo = { id: 99, is_bot: true, first_name: "Moderator", username: "moderator_bot" } as BotFullInfo;
 const group = { id: -1001, type: "supergroup" as const, title: "private group title" };
 const member = { id: 5_550_000_012, is_bot: false, first_name: "private member name", username: "private_member" };
 const other = { id: 5_550_000_013, is_bot: false, first_name: "private other name", username: "private_other" };

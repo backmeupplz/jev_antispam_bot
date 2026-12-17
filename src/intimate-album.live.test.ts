@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { Bot } from "grammy";
-import type { Message, Update, UserFromGetMe } from "grammy/types";
+import type { Message, Update, BotFullInfo } from "grammy/types";
 import { registerBotHandlers } from "./bot";
 import { intimateAlbumFood, intimateAlbumGraduation, intimateAlbumIncident, intimateAlbumLinkText, intimateAlbumWedding } from "./fixtures/intimate-album";
 import { APPROVED_MODEL } from "./policy";
@@ -15,7 +15,7 @@ import { AsyncStatsBuffer } from "./stats";
 const url = process.env.JEV_URL;
 const liveTest = process.env.RUN_LIVE_LAYA === "1" && url ? test : test.skip;
 const group = { id: -1002, type: "supergroup" as const, title: "Synthetic discussion" };
-const botInfo = { id: 99, is_bot: true, first_name: "Moderator", username: "moderator_bot" } as UserFromGetMe;
+const botInfo = { id: 99, is_bot: true, first_name: "Moderator", username: "moderator_bot" } as BotFullInfo;
 const photo = [{ file_id: "photo", file_unique_id: "photo", width: 640, height: 640 }];
 const channel = { id: -1009, type: "channel" as const, title: "Synthetic channel" };
 const channelPost = { message_id: 500, date: 1, chat: group, is_automatic_forward: true, sender_chat: channel,

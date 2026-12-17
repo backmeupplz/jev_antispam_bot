@@ -68,9 +68,11 @@ jobs:
       # database host but 127.0.0.1/localhost.
       - run: |
           if [ "$RUNNER_OS" = macOS ]; then
-            # Homebrew's PostgreSQL 14 (the tests pass on it as on 16), data in this runner's tool
+            # Homebrew's PostgreSQL 16, the same major as the Linux service (Homebrew disabled 14 on 2026-11-30), data in this runner's tool
             # cache so a cancelled run's server is found and stopped here
-            pg=/opt/homebrew/opt/postgresql@14/bin
+            pg=/opt/homebrew/opt/postgresql@16/bin
+            # PostgreSQL 16 refuses to start on macOS without a valid locale ("postmaster became multithreaded")
+            export LC_ALL=en_US.UTF-8
             data="$RUNNER_TOOL_CACHE/jev-postgres"
             [ -f "$data/postmaster.pid" ] && "$pg/pg_ctl" -D "$data" -m immediate stop || true
             rm -rf "$data"

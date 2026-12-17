@@ -1,12 +1,12 @@
 import { expect, test } from "bun:test";
 import { Bot } from "grammy";
-import type { Message, Update, UserFromGetMe } from "grammy/types";
+import type { Message, Update, BotFullInfo } from "grammy/types";
 import { handleConcurrently, updateKeys } from "./lifecycle";
 import { registerBotHandlers } from "./bot";
 import { AsyncStatsBuffer } from "./stats";
 import { SPAM_QUESTIONS, type CurrentModerationMessage, type ModerationMessage, type SpamAssessment } from "./spam";
 
-const botInfo = { id: 99, is_bot: true, first_name: "Moderator", username: "moderator_bot" } as UserFromGetMe;
+const botInfo = { id: 99, is_bot: true, first_name: "Moderator", username: "moderator_bot" } as BotFullInfo;
 const group = { id: -1001, type: "supergroup" as const, title: "fixture group" };
 const channel = { id: -2001, type: "channel" as const, title: "fixture channel" };
 const person = (id: number) => ({ id, is_bot: false, first_name: `fixture ${id}` });

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { Bot } from "grammy";
-import type { UserFromGetMe, Update } from "grammy/types";
+import type { BotFullInfo, Update } from "grammy/types";
 import { handleConcurrently, drainBot } from "./lifecycle";
 import { registerBotHandlers } from "./bot";
 import { AsyncStatsBuffer } from "./stats";
@@ -10,7 +10,7 @@ const testUrl = process.env.AUDIT_TEST_DATABASE_URL;
 if (testUrl && (!["127.0.0.1", "localhost"].includes(new URL(testUrl).hostname) || !["/jev_audit_test", "/jev_stats_test"].includes(new URL(testUrl).pathname))) throw new Error("Isolated local test database required");
 const defer = () => { let resolve!: () => void; const promise = new Promise<void>(r => { resolve = r; }); return { promise, resolve }; };
 for (const durable of [false, true]) (durable && !process.env.AUDIT_TEST_DATABASE_URL ? test.skip : test)("real grammY stop drains deletion before audit closes durable=" + durable, async () => {
-  const bot = new Bot("123:fixture", { botInfo: { id: 99, is_bot: true, first_name: "Fixture", username: "fixture_bot" } as UserFromGetMe });
+  const bot = new Bot("123:fixture", { botInfo: { id: 99, is_bot: true, first_name: "Fixture", username: "fixture_bot" } as BotFullInfo });
   const drain = handleConcurrently(bot).settle;
   const deleting = defer(), release = defer(); const events: string[] = [];
   let closed = false, delivered = false;

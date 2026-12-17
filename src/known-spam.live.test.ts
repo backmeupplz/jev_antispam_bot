@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { Bot } from "grammy";
-import type { Message, Update, UserFromGetMe } from "grammy/types";
+import type { Message, Update, BotFullInfo } from "grammy/types";
 import { registerBotHandlers } from "./bot";
 import { APPROVED_MODEL } from "./policy";
 import { JevSpamClassifier } from "./spam";
@@ -13,7 +13,7 @@ import { memberInvite, memberPosts, signalsAd as ad } from "./fixtures/known-spa
 const url = process.env.JEV_URL;
 const liveTest = process.env.RUN_LIVE_LAYA === "1" && url ? test : test.skip;
 const groups = [-1002, -1003, -1004].map((id) => ({ id, type: "supergroup" as const, title: "Synthetic discussion" }));
-const botInfo = { id: 99, is_bot: true, first_name: "Moderator", username: "moderator_bot" } as UserFromGetMe;
+const botInfo = { id: 99, is_bot: true, first_name: "Moderator", username: "moderator_bot" } as BotFullInfo;
 const history = ["Guten Morgen zusammen, weiß jemand, ob der Bäcker am Markt heute offen hat?",
   "Danke für den Tipp mit dem Kinderarzt, wir waren gestern da, sehr nett.", "Hat jemand noch einen Fahrradanhänger zu verleihen fürs Wochenende?"];
 
