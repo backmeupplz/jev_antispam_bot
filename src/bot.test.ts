@@ -3684,3 +3684,19 @@ test("#1410 the relayed crew bait and bare side gig are deleted through the hand
   expect(JSON.stringify(h.logs)).not.toContain("Подработка");
   await h.stats.stop();
 });
+
+import { fastCashIncident } from "./fixtures/relay-job-bait";
+import { cryptoStashIncident } from "./fixtures/book-copy-offer";
+
+// Dec 22: both baits at the scores production kept them with as forwards.
+test("the fast cash and crypto stash baits are deleted through the handler", async () => {
+  const h = harness();
+  const forwarded = { forward_origin: { type: "user" as const, sender_user: forwardedUser, date: 1 } };
+  h.setAnswer(keepAt(0.743));
+  await h.send({ text: fastCashIncident, ...forwarded });
+  h.setAnswer(keepAt(0.5614));
+  await h.send({ chat: groupB, text: cryptoStashIncident, ...forwarded });
+  expect(deleted(h)).toEqual([[group.id, 1], [groupB.id, 2]]);
+  expect(h.logs.filter((log) => log.event === "spam_deleted").map((log) => log.rule)).toEqual(["side_gig_offer", "book_copy_offer"]);
+  await h.stats.stop();
+});

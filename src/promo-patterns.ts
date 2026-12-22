@@ -1263,6 +1263,14 @@ function pointsBack(before: string, authored: boolean, free: boolean): boolean {
     || !INTEREST_CLAUSE.test(part) && praisesIt(part, free));
 }
 
+// The same bait with "материал" for the course and no commas: "Ребят нашёл на ноуте старый материал по крипте который когда-то
+// сам проходил выкидывать жалко если кому сейчас надо пишите в лс перекину." The clause checks above need punctuation, so this shape
+// rests on its topic instead: kept materials on making money that are of no use to the author (a pity to throw out, lying idle).
+// Notes on anything else ("материал по матану… выкидывать жалко") stay a member's share.
+const STASH = re("‹(?:материал|архив|запис|урок|видеоурок|гайд|обучени|обучалк|методичк|конспект)\\p{L}* (?:[\\p{L}-]+ ){0,2}?(?:по|про) (?:[\\p{L}-]+ )?(?:крипт|трейдинг|арбитраж|p2p|инвестиц|инвестировани|биткоин|заработк)\\p{L}*");
+const STASH_KEPT = any("‹(?:выкидывать|выкинуть|выбрасывать|выбросить|удалять|удалить) (?:[\\p{L}-]+ )?жал(?:ко|ь)›|‹жал(?:ко|ь) (?:[\\p{L}-]+ )?(?:выкидывать|выкинуть|выбрасывать|выбросить|удалять|удалить)›",
+  "‹(?:без дела|пылится|(?:уже|больше) не нуж(?:ен|на|но|ны))›");
+
 function bookCopyOffer(message: ModerationMessage, raw: string, text: string): boolean {
   if (ADDRESS.test(text) || ADDRESSED.test(text) || PUBLIC_COPY.test(text) || BOOK_REQUEST.test(text) || BOOK_REPORT.test(text) || pastesAd(promoText(raw))) return false;
   const told = sentences(text).filter((part) => !isQuestion(part)).join("");
@@ -1270,10 +1278,11 @@ function bookCopyOffer(message: ModerationMessage, raw: string, text: string): b
   const readsLongTitle = LONG_TITLE.test(promoText(raw));
   // #1440: a course taken by a later verb, or a copy no longer needed, counts only offered free (see COURSE_ARCHIVE).
   const free = sentences(told).some((part) => OFFERS.test(part) && FREE.test(part));
-  if (!namesBook(told, raw, free) && !readsTitle || !CONSUMED.test(told) || !INTEREST.test(told) && !callsToDm(told)) return false;
+  const stash = STASH.test(told) && STASH_KEPT.test(told);
+  if (!stash && (!namesBook(told, raw, free) && !readsTitle || !CONSUMED.test(told)) || !INTEREST.test(told) && !callsToDm(told)) return false;
   if (![...told.matchAll(COPY_OFFER)].some((match) => A_COPY.test(told.slice(match.index + match[0].length, match.index + match[0].length + 60))
-    && sendsTheWork(told, match.index, match.index + match[0].length, readsLongTitle, free))) return false;
-  return !answersRequest(message, (source) => WORK.test(source));
+    && (stash || sendsTheWork(told, match.index, match.index + match[0].length, readsLongTitle, free)))) return false;
+  return !answersRequest(message, (source) => WORK.test(source) || STASH.test(source));
 }
 
 // #465: the investment-testimonial funnel ("…sir Charles Johnson who turned my €500 to €38,600 within 48 hours … contact him
@@ -3585,10 +3594,12 @@ function relaysAd(raw: string, text: string): boolean {
 // дома, подробнее тут https://hh.ru") stays with #561's rules.
 export const BARE_GIG_LENGTH = 80;
 const GIG_PERK = any("‹(?:в (?:любое|удобное|свободное) время|(?:свободн|гибк)\\p{L}* график\\p{L}*|удал[её]нн\\p{L}*|из дома|на дому|онлайн|с телефона|без опыта|без вложений)›");
-const GIG_CALL = re("‹(?:обращайся|обращайтесь|пиши|пишите|напиши|напишите)(?: (?:в|во) ?(?:лс|личк\\p{L}*|личн\\p{L}*))?›[^\\p{L}\\p{N}]*$");
+const GIG_CALL = re("(?<!‹не\\s)‹(?:обращайся|обращайтесь|пиши|пишите|напиши|напишите)(?: (?:в|во) ?(?:лс|личк\\p{L}*|личн\\p{L}*))?›(?:[^\\p{L}\\p{N}@]*@[a-z][a-z0-9_]{3,31})?[^\\p{L}\\p{N}]*$");
+// "Быстрые деньги без вложений и привязки к графику. Пиши @…" names no job. It must open the message, so "Нужны быстрые деньги" is a seeker's.
+const FAST_CASH = re("^[^\\p{L}\\p{N}]*(?:(?:есть|предлагаю|предлагаем) )?(?:быстр|легк|лёгк)\\p{L}* (?:деньг|денежк|деньжат)\\p{L}*›");
 const READER_ASK = re("^\\s?(?:нужн\\p{L}*|хоч\\p{L}*|ищешь|ищете|интересует)›");
 const bareGig = (message: ModerationMessage, raw: string, text: string) => raw.length <= BARE_GIG_LENGTH
-  && !message.embeddedLinks.length && GIG.test(text) && GIG_PERK.test(text) && GIG_CALL.test(text)
+  && !message.embeddedLinks.length && (GIG.test(text) || FAST_CASH.test(text)) && GIG_PERK.test(text) && GIG_CALL.test(text)
   && !sentences(text).some((part) => isQuestion(part) && !READER_ASK.test(part));
 
 export function promoPattern(message: ModerationMessage): PromoPattern | undefined {

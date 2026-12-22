@@ -40,3 +40,21 @@ export const relayGigControls = [
   "У меня подработка онлайн, но платят копейки",
   "Вчера коллега рассказал, что у них подработка в удобное время для студентов есть, график свободный, кому интересно, спрошу подробности и напишу",
 ];
+
+// Dec 22 (Nikita's screenshot, forwarded): earnings with no job named, and a call to a handle. The rest is SYNTHETIC.
+export const fastCashIncident = "Быстрые деньги без вложений и привязки к графику. Пиши @Matvey_Work2";
+export const fastCashAds = [
+  fastCashIncident,
+  "🔥 Лёгкие деньги без вложений, пиши в лс",
+  "Есть быстрые деньги, свободный график. Пишите @anna_work",
+  "Подработка из дома, пиши @anna_work",
+];
+// Kept: a seeker, a doubt, warnings, a question to the chat, a pasted ad.
+export const fastCashControls = [
+  "Нужны быстрые деньги без вложений, пишите",
+  "Быстрые деньги без вложений? Не пишите таким",
+  "Быстрые деньги без вложений — развод, не пишите",
+  "Быстрые деньги без вложений не бывают, не пиши @anna_work",
+  "Как получить быстрые деньги без вложений? Напишите",
+  "Опять спам: быстрые деньги без вложений, пиши @anna_work",
+];

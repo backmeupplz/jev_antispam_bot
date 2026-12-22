@@ -13,7 +13,7 @@ import { adultPromoControls, adultPromoIncident, adultPromoIncidentButtons, adul
   lonelyBaitIncident, lonelyBaitParaphrases } from "./fixtures/adult-promo";
 import { adultCorpusAds, adultCorpusKeeps, adultCorpusKnownMatches, adultCorpusKnownMisses, type AdultCorpusItem } from "./fixtures/adult-promo-corpus";
 import { bookCopyArchiveAds, bookCopyArchiveControls, bookCopyArchiveIncident, bookCopyControls, bookCopyFamily, bookCopyIncident, bookCopyLongReview,
-  bookCopyParaphrases } from "./fixtures/book-copy-offer";
+  bookCopyParaphrases, cryptoStashAds, cryptoStashControls, cryptoStashIncident } from "./fixtures/book-copy-offer";
 import { bookCorpusAds, bookCorpusKeeps, bookCorpusKnownMatches, bookCorpusKnownMisses } from "./fixtures/book-copy-corpus";
 import { profitTestimonialAnswer, profitTestimonialArrowAds, profitTestimonialControls, profitTestimonialEnglishGuardAds, profitTestimonialFamily,
   profitTestimonialFrDeControls, profitTestimonialFrDeIncidents, profitTestimonialFrDeParaphrases, profitTestimonialFrDePointerAds,
@@ -37,7 +37,7 @@ import { searchCodeBaitAds, searchCodeBaitControls, searchCodeBaitIncident } fro
 import { intimateAlbumAds, intimateAlbumControls, intimateAlbumIncident } from "./fixtures/intimate-album";
 import type { ModerationMessage } from "./spam";
 import { crewRecruitmentAds, crewRecruitmentControls, crewRecruitmentIncident } from "./fixtures/crew-recruitment";
-import { relayCrewAds, relayCrewControls, relayGigAds, relayGigControls, relayGigIncidents } from "./fixtures/relay-job-bait";
+import { fastCashAds, fastCashControls, relayCrewAds, relayCrewControls, relayGigAds, relayGigControls, relayGigIncidents } from "./fixtures/relay-job-bait";
 import { courierRecruitmentAds, courierRecruitmentAnswer, courierRecruitmentControls, courierRecruitmentIncident, courierRecruitmentRequest, courierRecruitmentReview2Ads, courierRecruitmentReview2Controls, courierRecruitmentReview3Ads, courierRecruitmentReview3Controls, courierRecruitmentReview4Ads, courierRecruitmentReview4Controls, courierRecruitmentReview5Controls, courierRecruitmentReview6Ads, courierRecruitmentReview6Controls, courierRecruitmentReview7Ads, courierRecruitmentReview7Controls, courierRecruitmentReview8Ads, courierRecruitmentReview8Controls, courierRecruitmentReview9Ads, courierRecruitmentReview9Controls, courierRecruitmentReviewAds, courierRecruitmentReviewControls } from "./fixtures/courier-recruitment";
 import { channelTipAds, channelTipControls, channelTipDeletedSoonAds, channelTipDeletedSoonControls, channelTipIncident, channelTipLeaveAds, channelTipLeaveControls, channelTipModelAds, channelTipRequests, channelTipReview2Ads, channelTipReview2Controls, channelTipReview3Ads, channelTipReview3Controls, channelTipReview4Ads, channelTipReview4Controls, channelTipReview5Ads, channelTipReview5Controls, channelTipReview6Ads, channelTipReview6Controls, channelTipResiduals, channelTipReviewAds, channelTipReviewControls } from "./fixtures/channel-tip";
 import { chatMovedControls, chatMovedFamily, chatMovedHidden, chatMovedIncident, chatMovedLink, guestSummon } from "./fixtures/chat-moved-lure";
@@ -364,6 +364,14 @@ test.each(bookCopyArchiveAds)("#1440 course-archive variant matches: %s", (text)
 
 test("#1440 course-archive controls never match", () => {
   expect(bookCopyArchiveControls.filter((text) => promoPattern(plain(text)) || promoPattern(plain(text, { isForwarded: true })))).toEqual([]);
+});
+
+test("the unpunctuated crypto-material stash matches; its controls and an answer to a request do not", () => {
+  for (const isForwarded of [false, true]) {
+    for (const text of cryptoStashAds) expect([text, promoPattern(plain(text, { isForwarded }))]).toEqual([text, book]);
+    for (const text of cryptoStashControls) expect([text, promoPattern(plain(text, { isForwarded }))]).toEqual([text, undefined]);
+  }
+  expect(promoPattern(plain(cryptoStashIncident, memberReply("У кого есть материалы по крипте?")))).toBeUndefined();
 });
 
 test("the pinned free-copy review corpus keeps its exact outcome", () => {
@@ -1084,6 +1092,21 @@ test("#1410 the relayed crew bait and the bare side gig match; their controls ne
   expect(promoPattern(plain(`${relayGigIncidents[1]!.replace(", обращайся", "")} ${"и ".repeat(BARE_GIG_LENGTH)}обращайся`))).toBeUndefined();
   // A reply to a member who asks for work answers them.
   expect(promoPattern(plain(relayGigIncidents[1]!, memberReply("Ищу подработку, есть варианты?")))).toBeUndefined();
+});
+
+test("fast cash with no job named, and a bare gig calling to a handle, match; their controls never do", () => {
+  for (const isForwarded of [false, true]) {
+    for (const text of fastCashAds) expect([text, promoPattern(plain(text, { isForwarded }))]).toEqual([text, "side_gig_offer"]);
+    for (const text of fastCashControls) expect([text, promoPattern(plain(text, { isForwarded }))]).toEqual([text, undefined]);
+  }
+});
+
+test("the crypto stash branch stays linear on adversarial input", () => {
+  for (const input of ["материал по крипте ".repeat(210), "сам когда-то ".repeat(300), "материал а-а ".repeat(300) + "жалко перекину пишите", "пиши @" + "a".repeat(4000)]) {
+    const started = performance.now();
+    promoPattern(plain(input));
+    expect(performance.now() - started).toBeLessThan(500);
+  }
 });
 
 test("#1410 the relayed crew and bare gig branches stay linear on adversarial input", () => {
