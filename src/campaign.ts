@@ -5,7 +5,9 @@ import type { AuditSnapshot } from "./audit-report";
 // channel posts is a campaign even when each copy alone stays under the gate.
 // Laya cannot see this (identical prior copies lower its score), so the bot
 // keeps its own ledger, independent of the model-kept classifier history.
-export const CAMPAIGN_MIN_CHARS = 40;
+// #1843: 35, the length of "кто хорошо знает город оплата 9000р", kept under four posts at the old floor of 40. Short praise
+// ("Классное видео, ждём продолжение!", 33) stays below it.
+export const CAMPAIGN_MIN_CHARS = 35;
 export const CAMPAIGN_MIN_POSTS = 3;
 
 export function campaignText(text: string): string | undefined {
@@ -43,7 +45,7 @@ export class CampaignLedger {
   // chat:actor -> normalized text -> copies. Texts are kept in least-recently
   // seen order and only whole texts are evicted, so the cap can never drop part
   // of a campaign; copies of one text are bounded by retention alone. Losing a
-  // text to the cap takes as many other distinct 40+ character texts in the
+  // text to the cap takes as many other distinct texts over the floor in the
   // window, which is itself abnormal for one actor.
   private readonly actors = new Map<string, Map<string, Entry[]>>();
   // Handled copies edited out of eligibility: chat:actor:messageId -> seenAt.

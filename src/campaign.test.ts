@@ -12,8 +12,8 @@ const ids = (campaign: { pending: { messageId: number }[] } | undefined) => camp
 test("normalizes case, Unicode compatibility forms and whitespace; ignores short text", () => {
   expect(campaignText("  " + repeatedOffer.toUpperCase().replace(/ /g, "\n ") + " ")).toBe(text);
   expect(campaignText("ＡＢＣ" + "x".repeat(40))).toBe("abc" + "x".repeat(40));
-  expect(campaignText("x".repeat(39))).toBeUndefined();
-  expect(campaignText("x".repeat(40))).toBe("x".repeat(40));
+  expect(campaignText("x".repeat(34))).toBeUndefined();
+  expect(campaignText("x".repeat(35))).toBe("x".repeat(35));
 });
 
 test("only same-chat automatic forwards of linked channel posts count as posts", () => {

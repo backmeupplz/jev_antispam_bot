@@ -2385,7 +2385,7 @@ test("repeat campaign keeps replies to members' requests, interleaved messages a
   const controls = harness();
   const texts = [repeatControls.jobSeeker, repeatControls.wageDiscussion, repeatControls.warning, repeatControls.report];
   for (const [index, text] of texts.entries()) await controls.send({ text, reply_to_message: channelPost(index) });
-  // Short repeated chatter is below the 40-character floor.
+  // Short repeated chatter is below the 35-character floor.
   for (let index = 0; index < 3; index += 1) await controls.send({ text: repeatControls.chatter, reply_to_message: channelPost(index) });
   // A non-linked channel speaking in the group is not a post.
   for (let index = 0; index < 3; index += 1) await controls.send({ text: repeatControls.jobSeeker, reply_to_message: {
@@ -2397,7 +2397,7 @@ test("repeat campaign keeps replies to members' requests, interleaved messages a
   expect(controls.deletes()).toEqual([]);
   expect(controls.logs.some((log) => log.event === "repeat_campaign_detected")).toBe(false);
 
-  // In scope by decision: one actor pasting any identical 40+ character text under
+  // In scope by decision: one actor pasting any identical 35+ character text under
   // three posts in ten minutes is mass-posting, whether an offer, a job search or a warning.
   const massPosted = harness();
   for (let index = 0; index < 3; index += 1) await massPosted.send({ text: repeatControls.warning, reply_to_message: channelPost(index) });
@@ -3699,4 +3699,24 @@ test("the fast cash and crypto stash baits are deleted through the handler", asy
   expect(deleted(h)).toEqual([[group.id, 1], [groupB.id, 2]]);
   expect(h.logs.filter((log) => log.event === "spam_deleted").map((log) => log.rule)).toEqual(["side_gig_offer", "book_copy_offer"]);
   await h.stats.stop();
+});
+
+import { cityBaitIncident, cityBaitScores } from "./fixtures/relay-job-bait";
+
+// #1843: the incident goes on arrival by its rule, at every score production kept it with. Other wording of the same length, which
+// no rule reads, goes as a campaign at the third post.
+test("#1843 the city bait is deleted on arrival; an equally short unknown bait goes at its third linked post", async () => {
+  const run = async (text: string) => {
+    const h = harness();
+    for (const [index, score] of cityBaitScores.entries()) {
+      h.setAnswer(keepAt(score));
+      await h.send({ text, reply_to_message: channelPost(index) });
+    }
+    await h.stats.stop();
+    return { deletes: h.deletes(), rules: h.logs.filter((log) => log.event === "spam_deleted").map((log) => log.rule) };
+  };
+  expect(await run(cityBaitIncident)).toEqual({ deletes: [1, 2, 3, 4], rules: ["crew_recruitment", "crew_recruitment", "repeat_campaign", "repeat_campaign"] });
+  const unknown = "x".repeat(30) + " yyyy";
+  expect(unknown).toHaveLength(cityBaitIncident.length);
+  expect(await run(unknown)).toEqual({ deletes: [1, 2, 3, 4], rules: ["repeat_campaign", "repeat_campaign"] });
 });

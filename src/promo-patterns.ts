@@ -2842,17 +2842,22 @@ const CREW_PEOPLE = re("‹(?:найти людей|нужны люди|ищу �
 const CREW_HEAD = re(`^\\s?по\\s${CREW_AMOUNT}\\s(?:каждому|на (?:человека|каждого|брата))›[\\s.!]*$`);
 // A collection or a debt split among people is no payout: "Кто может помочь с подарком? По 4500 каждому".
 const CREW_COLLECT = re("‹(?:скид\\p{L}*|сбрасыва\\p{L}*|сдаем|сда[её]м|подар\\p{L}*|взнос\\p{L}*|долг\\p{L}*|верн\\p{L}*)");
-const crewHead = (text: string) => !CREW_COLLECT.test(text) && sentences(text).some((part) => {
-  const match = CREW_HEAD.exec(part);
+const crewSum = (match: RegExpExecArray | null) => {
   if (!match) return false;
   const value = /^\d+[.,]\d$/u.test(match[1]!) ? Number(match[1]!.replace(",", ".")) : Number(match[1]!.replace(/[ .,]/gu, ""));
   const pay = value * (match[2] ? 1000 : 1);
   return pay >= CREW_MIN_PAY && pay <= CREW_MAX_PAY;
-});
+};
+const crewHead = (text: string) => !CREW_COLLECT.test(text) && sentences(text).some((part) => crewSum(CREW_HEAD.exec(part)));
+// #1843: the same bait in one line, "кто хорошо знает город оплата 9000р": who knows the city, is free or can help, then a flat sum
+// and nothing else. A named task ("кто может помочь с переездом, оплата 5000") or a question about the sum does not fit.
+const CREW_LINE = re("^[^\\p{L}\\p{N}]*(?:(?:привет\\p{L}*|здравствуйте|всем привет|(?:нужен|нужны|ищу|ищем)(?: (?:человек|люди|людей|тот|те))?)[\\s,!.]+)?"
+  + "кто (?:(?:очень )?(?:хорошо|отлично) )?(?:знает (?:наш )?(?:город|район)|ориентируется (?:в|по) (?:городе|городу|районе|району)|(?:сейчас |сегодня |завтра )?(?:свобод(?:ен|на|ны)|(?:может|сможет|готов) помочь|поможет))›"
+  + `(?: (?:сейчас|срочно|сегодня|завтра|вечером|днем|утром))*[\\s.,!?:—–-]*(?:оплата|оплачу|плачу|заплачу)[\\s:—–-]+(?:сразу )?${CREW_AMOUNT}[\\s.!]*$`);
 function crewRecruitment(message: ModerationMessage, raw: string, text: string): boolean {
   if (raw.length > CREW_LENGTH || message.embeddedLinks.length) return false;
   const greeted = CREW_GREETING.test(text) && CREW_NEED.test(text) && crewPay(text, raw);
-  if (!greeted && !(CREW_PEOPLE.test(text) && crewHead(text))) return false;
+  if (!greeted && !(CREW_PEOPLE.test(text) && crewHead(text)) && !crewSum(CREW_LINE.exec(text))) return false;
   if (sentences(text).some((part) => isQuestion(part) && CREW_RATE_ASK.test(part))) return false;
   if (CREW_CONCRETE.test(text) || CREW_STREET.test(raw) || CREW_CLOSED.test(text) || PLACE_NAMED.test(raw) || seeksWork(text) || ownJob(text) || doubtsTheOffer(text)) return false;
   return !answersRequest(message, (source) => GIG.test(source) || SEEKER.test(source) || WORK_TOPIC.test(source));
