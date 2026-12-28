@@ -27,7 +27,7 @@ import {
   cjkJobMentionRemarks,
 } from "./fixtures/cjk-job-spam";
 import {
-  BARE_GIG_LENGTH, botSummon, carriesLink, chatMovedLure, CJK_MENTION_MIN_SCORE, COURIER_LENGTH, CREW_LENGTH, CREW_MAX_PAY, CREW_MIN_PAY, cjkJobSpam, moneyBait, oddJobOpener, PATTERN_MIN_SCORE, patternMinScore, promoPattern,
+  BARE_GIG_LENGTH, botSummon, carriesLink, chatMovedLure, CJK_MENTION_MIN_SCORE, COURIER_LENGTH, CREW_CITY_MAX_PAY, CREW_LENGTH, CREW_MAX_PAY, CREW_MIN_PAY, cjkJobSpam, moneyBait, oddJobOpener, PATTERN_MIN_SCORE, patternMinScore, promoPattern,
   promoText, CHANNEL_TIP_LENGTH, SEARCH_CODE_LENGTH, VPN_SHILL_LENGTH, vpnEndorsement, vpnShill,
 } from "./promo-patterns";
 import { vpnShillAds, vpnShillControls, vpnShillFollowUp, vpnShillFollowUps, vpnShillIncident, vpnShillPartner, vpnShillQuestion,
@@ -1107,6 +1107,8 @@ test("#1843 a one-line call for whoever knows the city or is free, with a flat s
     for (const text of cityBaitControls) expect([text, promoPattern(plain(text, { isForwarded }))]).toEqual([text, undefined]);
   }
   expect(promoPattern(plain(cityBaitIncident, memberReply("Ищу подработку, есть варианты?")))).toBeUndefined();
+  expect(promoPattern(plain(`кто хорошо знает город плачу ${CREW_CITY_MAX_PAY}р`))).toBe("crew_recruitment");
+  expect(promoPattern(plain(`кто хорошо знает город плачу ${CREW_CITY_MAX_PAY + 1}р`))).toBeUndefined();
   for (const input of ["кто поможет " + "сегодня ".repeat(35), "кто свободен" + " ,".repeat(140), "нужен ".repeat(49)]) {
     const started = performance.now();
     promoPattern(plain(input));
