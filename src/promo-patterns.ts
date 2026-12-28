@@ -381,6 +381,9 @@ const ADDRESSED = any("‹(?:ты|вы|you) (?:\\p{L}+ ){0,2}(?:просил|с�
 // unrelated message, a channel post, the author's own message, a forum-topic root
 // or an external source with no text grants nothing.
 const REQUEST = any("\\?", "‹(?:подскаж|посовету|порекоменд|кто (?:знает|может)|есть (?:ли |у )?кого|есть ли|ищу|ищем|нужен|нужна|нужны|нужно|где (?:найти|можно|взять)|как (?:найти|можно))",
+  // "Хочу подработать", "Дайте подработку", "Возьмусь за любую работу" ask for work with no "ищу" or "?". Every
+  // rule reads this, so "Хочу заработать", "Не хочу работать" and "Возьму на работу курьера" must not count.
+  "(?<!‹не )‹(?:(?:хочу|хотим|дайте|предложите|возьму|возьмусь за|готова? на) (?:мне |найти )?(?:[\\p{L}-]+(?:ую|нибудь) )?(?:под ?работк[уи]|работу)›|(?:хочу|хотим|готова?) (?:сегодня |срочно )?под ?работать›)",
   "‹(?:need|looking for|recommend|suggest|anyone|anybody|where can|how (?:do|can)|which bot)");
 // The request must be on the rule's topic too: any chat question is no invitation to an ad.
 const BOT_TOPIC = any("‹(?:бот|тест|опрос|квиз|психолог)", "‹(?:bots?›|tests?›|quiz|therap|counsel)", "@[a-z][a-z0-9_]*bot›");
@@ -390,7 +393,7 @@ const BOT_TOPIC = any("‹(?:бот|тест|опрос|квиз|психоло�
 // ("Кто-нибудь работает на Озоне?"), so "Магазин работает сегодня?" and "Does the elevator work?" don't, nor do
 // "Can I pay by card?" or "Когда смена расписания?". Close calls still count ("Где работает банкомат?",
 // "Где оплата за газ?"): the request must come from another member, and spam replies to members are rare.
-const WORK_TOPIC = any("‹(?:подраб|(?:под)?зараб|работ(?!ает›|ают›)|зарплат|зп›|ваканс|трудоустр|трудил|устр(?:ои|аива)\\p{L}*с[яь]›|ставк|оклад|смен(?:у|ы|ам|ах|ами)›)",
+const WORK_TOPIC = any("‹(?:подраб|шабашк|(?:под)?зараб|работ(?!ает›|ают›)|зарплат|зп›|ваканс|трудоустр|трудил|устр(?:ои|аива)\\p{L}*с[яь]›|ставк|оклад|смен(?:у|ы|ам|ах|ами)›)",
   "‹(?:кто(?:-\\p{L}+)?|где) (?:\\p{L}+ ){0,2}?работа(?:ет|ют)›|‹работа(?:ет|ют) кто›",
   "‹(?:за|о|до|вы)?плат(?:ят|ит|или|ил[аи]?|ишь|ите|ать|а|у|ы|ой|е|ами)›|‹плотят›|‹сколько (?:\\p{L}+ ){0,3}?(?:получа|дают)",
   "‹(?:jobs?|hiring|hired|salary|salaries|wages?|shifts?|worked|working)›",
@@ -3607,9 +3610,16 @@ const GIG_CALL = re("(?<!‹не\\s)‹(?:обращайся|обращайте�
 // "Быстрые деньги без вложений и привязки к графику. Пиши @…" names no job. It must open the message, so "Нужны быстрые деньги" is a seeker's.
 const FAST_CASH = re("^[^\\p{L}\\p{N}]*(?:(?:есть|предлагаю|предлагаем) )?(?:быстр|легк|лёгк)\\p{L}* (?:деньг|денежк|деньжат)\\p{L}*›");
 const READER_ASK = re("^\\s?(?:нужн\\p{L}*|хоч\\p{L}*|ищешь|ищете|интересует)›");
-const bareGig = (message: ModerationMessage, raw: string, text: string) => raw.length <= BARE_GIG_LENGTH
-  && !message.embeddedLinks.length && (GIG.test(text) || FAST_CASH.test(text)) && GIG_PERK.test(text) && GIG_CALL.test(text)
-  && !sentences(text).some((part) => isQuestion(part) && !READER_ASK.test(part));
+// #1945: "есть подработка, плачу 9 000": an unnamed side gig and a flat sum in crewSum's band, and nothing else. A named task or place,
+// a question ("есть подработка?") or anything after the sum does not fit, nor does a bare "подработку на сегодня", which seeks one.
+const GIG_LINE = re("^[^\\p{L}\\p{N}]*(?:(?:(?:всем )?привет\\p{L}*(?: всем)?|здравствуйте)[\\s,!.]+)?"
+  + "(?:(?:(?:есть|имеется) )?(?:(?:срочн|разов|небольш|хорош|легк|лёгк)ая )?под ?работка|предлагаю (?:(?:срочн|разов|небольш|хорош|легк|лёгк)ую )?под ?работку)›(?: (?:на )?(?:сейчас|срочно|сегодня|завтра|вечер|вечером))*"
+  + `[\\s.,!:—–-]*(?:оплата|оплачу|плачу|заплачу)[\\s:—–-]+(?:сразу )?${CREW_AMOUNT}[\\s.!]*$`);
+// A question, doubt, laugh or quote mark that promoText drops ("плачу 9 000❓", "> есть подработка…") is talk about such an ad.
+const GIG_LINE_TALK = /[❓❔❌🚫⛔⁉🤔🙄🤦🤡🤨😂🤣😅😆😁😹>«»‹›„“”"`]/u;
+const bareGig = (message: ModerationMessage, raw: string, text: string) => raw.length <= BARE_GIG_LENGTH && !message.embeddedLinks.length
+  && (!GIG_LINE_TALK.test(raw) && crewSum(GIG_LINE.exec(text)) || (GIG.test(text) || FAST_CASH.test(text)) && GIG_PERK.test(text) && GIG_CALL.test(text)
+    && !sentences(text).some((part) => isQuestion(part) && !READER_ASK.test(part)));
 
 export function promoPattern(message: ModerationMessage): PromoPattern | undefined {
   if (message.mediaOnly) return;

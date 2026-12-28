@@ -37,7 +37,7 @@ import { searchCodeBaitAds, searchCodeBaitControls, searchCodeBaitIncident } fro
 import { intimateAlbumAds, intimateAlbumControls, intimateAlbumIncident } from "./fixtures/intimate-album";
 import type { ModerationMessage } from "./spam";
 import { crewRecruitmentAds, crewRecruitmentControls, crewRecruitmentIncident } from "./fixtures/crew-recruitment";
-import { cityBaitAds, cityBaitControls, cityBaitIncident, fastCashAds, fastCashControls, relayCrewAds, relayCrewControls, relayGigAds, relayGigControls, relayGigIncidents } from "./fixtures/relay-job-bait";
+import { cityBaitAds, cityBaitControls, cityBaitIncident, fastCashAds, fastCashControls, flatGigAds, flatGigControls, flatGigIncident, flatGigNoRequests, flatGigRequests, relayCrewAds, relayCrewControls, relayGigAds, relayGigControls, relayGigIncidents } from "./fixtures/relay-job-bait";
 import { courierRecruitmentAds, courierRecruitmentAnswer, courierRecruitmentControls, courierRecruitmentIncident, courierRecruitmentRequest, courierRecruitmentReview2Ads, courierRecruitmentReview2Controls, courierRecruitmentReview3Ads, courierRecruitmentReview3Controls, courierRecruitmentReview4Ads, courierRecruitmentReview4Controls, courierRecruitmentReview5Controls, courierRecruitmentReview6Ads, courierRecruitmentReview6Controls, courierRecruitmentReview7Ads, courierRecruitmentReview7Controls, courierRecruitmentReview8Ads, courierRecruitmentReview8Controls, courierRecruitmentReview9Ads, courierRecruitmentReview9Controls, courierRecruitmentReviewAds, courierRecruitmentReviewControls } from "./fixtures/courier-recruitment";
 import { channelTipAds, channelTipControls, channelTipDeletedSoonAds, channelTipDeletedSoonControls, channelTipIncident, channelTipLeaveAds, channelTipLeaveControls, channelTipModelAds, channelTipRequests, channelTipReview2Ads, channelTipReview2Controls, channelTipReview3Ads, channelTipReview3Controls, channelTipReview4Ads, channelTipReview4Controls, channelTipReview5Ads, channelTipReview5Controls, channelTipReview6Ads, channelTipReview6Controls, channelTipResiduals, channelTipReviewAds, channelTipReviewControls } from "./fixtures/channel-tip";
 import { chatMovedControls, chatMovedFamily, chatMovedHidden, chatMovedIncident, chatMovedLink, guestSummon } from "./fixtures/chat-moved-lure";
@@ -1092,6 +1092,19 @@ test("#1410 the relayed crew bait and the bare side gig match; their controls ne
   expect(promoPattern(plain(`${relayGigIncidents[1]!.replace(", обращайся", "")} ${"и ".repeat(BARE_GIG_LENGTH)}обращайся`))).toBeUndefined();
   // A reply to a member who asks for work answers them.
   expect(promoPattern(plain(relayGigIncidents[1]!, memberReply("Ищу подработку, есть варианты?")))).toBeUndefined();
+});
+
+test("#1945 a one-line unnamed side gig with a flat sum matches; its controls never do", () => {
+  for (const isForwarded of [false, true]) {
+    for (const text of flatGigAds) expect([text, promoPattern(plain(text, { isForwarded }))]).toEqual([text, "side_gig_offer"]);
+    for (const text of flatGigControls) expect([text, promoPattern(plain(text, { isForwarded }))]).toEqual([text, undefined]);
+  }
+  for (const [pay, rule] of [[CREW_MIN_PAY - 1, undefined], [CREW_MIN_PAY, "side_gig_offer"], [CREW_MAX_PAY, "side_gig_offer"], [CREW_MAX_PAY + 1, undefined]] as const) {
+    expect([pay, promoPattern(plain(`есть подработка, плачу ${pay}`))]).toEqual([pay, rule]);
+  }
+  for (const request of flatGigRequests) expect([request, promoPattern(plain(flatGigIncident, memberReply(request)))]).toEqual([request, undefined]);
+  for (const text of flatGigNoRequests) expect([text, promoPattern(plain(flatGigIncident, memberReply(text)))]).toEqual([text, "side_gig_offer"]);
+  expect(promoPattern(plain(flatGigIncident, { embeddedLinks: ["https://example.com"] }))).toBeUndefined();
 });
 
 test("fast cash with no job named, and a bare gig calling to a handle, match; their controls never do", () => {
