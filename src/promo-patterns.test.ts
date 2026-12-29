@@ -27,7 +27,7 @@ import {
   cjkJobMentionRemarks,
 } from "./fixtures/cjk-job-spam";
 import {
-  BARE_GIG_LENGTH, botSummon, carriesLink, chatMovedLure, CJK_MENTION_MIN_SCORE, COURIER_LENGTH, CREW_CITY_MAX_PAY, CREW_LENGTH, CREW_MAX_PAY, CREW_MIN_PAY, cjkJobSpam, moneyBait, oddJobOpener, PATTERN_MIN_SCORE, patternMinScore, promoPattern,
+  AI_RESALE_LENGTH, BARE_GIG_LENGTH, botSummon, carriesLink, chatMovedLure, CJK_MENTION_MIN_SCORE, COURIER_LENGTH, CREW_CITY_MAX_PAY, CREW_LENGTH, CREW_MAX_PAY, CREW_MIN_PAY, cjkJobSpam, moneyBait, oddJobOpener, PATTERN_MIN_SCORE, patternMinScore, promoPattern,
   promoText, CHANNEL_TIP_LENGTH, SEARCH_CODE_LENGTH, VPN_SHILL_LENGTH, vpnEndorsement, vpnShill,
 } from "./promo-patterns";
 import { vpnShillAds, vpnShillControls, vpnShillFollowUp, vpnShillFollowUps, vpnShillIncident, vpnShillPartner, vpnShillQuestion,
@@ -35,6 +35,7 @@ import { vpnShillAds, vpnShillControls, vpnShillFollowUp, vpnShillFollowUps, vpn
   vpnShillNegatedControls, vpnShillNeededAds, vpnShillResiduals, vpnShillUnnamedAds } from "./fixtures/vpn-search-shill";
 import { searchCodeBaitAds, searchCodeBaitControls, searchCodeBaitIncident } from "./fixtures/search-code-bait";
 import { intimateAlbumAds, intimateAlbumControls, intimateAlbumIncident } from "./fixtures/intimate-album";
+import { aiResaleAds, aiResaleControls, aiResaleIncident, aiResaleRequests } from "./fixtures/ai-api-resale";
 import type { ModerationMessage } from "./spam";
 import { crewRecruitmentAds, crewRecruitmentControls, crewRecruitmentIncident } from "./fixtures/crew-recruitment";
 import { cityBaitAds, cityBaitControls, cityBaitIncident, fastCashAds, fastCashControls, flatGigAds, flatGigControls, flatGigIncident, flatGigNoRequests, flatGigRequests, relayCrewAds, relayCrewControls, relayGigAds, relayGigControls, relayGigIncidents } from "./fixtures/relay-job-bait";
@@ -1105,6 +1106,17 @@ test("#1945 a one-line unnamed side gig with a flat sum matches; its controls ne
   for (const request of flatGigRequests) expect([request, promoPattern(plain(flatGigIncident, memberReply(request)))]).toEqual([request, undefined]);
   for (const text of flatGigNoRequests) expect([text, promoPattern(plain(flatGigIncident, memberReply(text)))]).toEqual([text, "side_gig_offer"]);
   expect(promoPattern(plain(flatGigIncident, { embeddedLinks: ["https://example.com"] }))).toBeUndefined();
+});
+
+test("#1970 a resold AI API price list pointing to the author's bio or DMs matches; its controls never do", () => {
+  for (const patch of [{}, channelReply, { isForwarded: true }, memberReply("Which laptop should I buy?")]) {
+    for (const text of aiResaleAds) expect([text, promoPattern(plain(text, patch))]).toEqual([text, "ai_api_resale"]);
+    for (const text of aiResaleControls) expect([text, promoPattern(plain(text, patch))]).toEqual([text, undefined]);
+  }
+  for (const request of aiResaleRequests) expect([request, promoPattern(plain(aiResaleIncident, memberReply(request)))]).toEqual([request, undefined]);
+  const long = (length: number) => aiResaleIncident.padEnd(length, "!");
+  expect(promoPattern(plain(long(AI_RESALE_LENGTH)))).toBe("ai_api_resale");
+  expect(promoPattern(plain(long(AI_RESALE_LENGTH + 1)))).toBeUndefined();
 });
 
 test("fast cash with no job named, and a bare gig calling to a handle, match; their controls never do", () => {

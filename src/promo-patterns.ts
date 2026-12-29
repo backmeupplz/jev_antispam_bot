@@ -31,6 +31,8 @@ import type { ModerationMessage } from "./spam";
 // (`vpn_shill_linked`).
 // #1201 adds the channel tip (`channel_tip`): a private invite to a channel or group recommended or praised, with urgency about the
 // link or a "thank me later" call.
+// #1970 adds the AI API resale (`ai_api_resale`): a price list of AI models with multipliers ("GPT x0.03 / Claude x0.4"), a word for
+// the service, and a pointer to the author's bio or DMs.
 export type PromoPattern =
   | "chat_moved_lure"
   | "side_gig_offer"
@@ -47,6 +49,7 @@ export type PromoPattern =
   | "search_code_bait"
   | "vpn_search_shill"
   | "channel_tip"
+  | "ai_api_resale"
   | "vpn_shill_linked"
   | "odd_job_linked"
   | "cjk_job_spam"
@@ -3621,6 +3624,57 @@ const bareGig = (message: ModerationMessage, raw: string, text: string) => raw.l
   && (!GIG_LINE_TALK.test(raw) && crewSum(GIG_LINE.exec(text)) || (GIG.test(text) || FAST_CASH.test(text)) && GIG_PERK.test(text) && GIG_CALL.test(text)
     && !sentences(text).some((part) => isQuestion(part) && !READER_ASK.test(part)));
 
+// --- AI API resale (#1970): "GPT x0.03 (~1s first token) / Claude x0.4 / CCM x0.7 / AWSB x2.5 — fast and stable endpoint, details in
+// my bio". Members compare model prices, multipliers and latency all day, so every part must be there: a list of labelled multipliers,
+// one on a known AI name and one below 1 (a discount), praise for the service ("stable endpoint", "cheap API") and a pointer to the
+// author's own bio or DMs. Around the list every word must be the ad's own (AI_AD_WORD): any other one ("Copilot multipliers:",
+// "Looking for", "Jev missed this", "in batch mode") makes it talk, a buyer, a report or a reaction to a pasted ad.
+export const AI_RESALE_LENGTH = 600;
+const MULTIPLIER = "(?:x ?(?<a>\\d{1,3}(?:[.,]\\d{1,3})?)(?![\\p{L}\\d])|(?<![\\d.,])(?<b>\\d{1,3}(?:[.,]\\d{1,3})?) ?x›)";
+const AI_ENTRY = re(`‹(?<label>\\p{L}[\\p{L}\\p{N}._-]{0,24}(?: [\\p{L}\\p{N}._-]{1,24}){0,3}?) ?[:–—-]? ?${MULTIPLIER}`, "giu");
+const AI_NAME = any("‹(?:chat ?)?gpt|‹(?:openai|claude|anthropic|opus|sonnet|gemini|grok|deepseek|codex|bedrock)");
+const AI_TIER = re("\\d|^(?:gpt|claude|opus|sonnet|haiku|fable|gemini|codex|mini|nano|pro|max|plus|ultra|flash|lite|turbo|code|thinking|api|all|models?|модел\\p{L}*)$");
+const AI_PRAISE = "(?:cheap(?:est)?|discounted|affordable|stable|reliable|fast|official|дешев\\p{L}*|дешёв\\p{L}*|недорог\\p{L}*|стабильн\\p{L}*|надежн\\p{L}*|надёжн\\p{L}*|быстр\\p{L}*|рабоч\\p{L}*|официальн\\p{L}*)";
+const AI_GOODS = "(?:api|endpoints?|relay|proxy|gateway|keys?|access|tokens|апи|эндпо[ий]нт\\p{L}*|ключ\\p{L}*|доступ\\p{L}*|токен\\p{L}*|прокси|релей)";
+// The "official API" is the vendor's own, so on its own it is no praise.
+const AI_PITCH = re(`‹(?!(?:official|официальн\\p{L}*) (?:api|апи)›)${AI_PRAISE}(?:,? (?:and |и )?${AI_PRAISE}›(?! (?:models?|модел\\p{L}*)›)|,? (?:(?:ai|llm) )?${AI_GOODS}›)`);
+const AI_AD_WORD = re(`^(?:\\d+|${AI_PRAISE}|${AI_GOODS}|ai|llm|models?|service|prices?|rates?|we|sell|selling|sale|offer|best|new|hot|today['’]s|updated|tested|cheaper|than|very|super|full|free|trial|our|my|the|a|for|to|and|or|no|scam|`
+  + "hi|hello|hey|all|everyone|guys|in|on|see|check|out|visit|me|us|bio|profile|details?|info|more|link|interested|don['’]?t|hesitate|dm|pm|message|text|write|contact|"
+  + "ии|модел\\p{L}*|цен[аы]|прайс|прода[юе]м?|продаж\\p{L}*|и|к|в|на|для|за|наш\\p{L}*|без|обмана|привет|всем|здравствуйте|мо[её]м|мой|мне|сразу|очень|био|профил[еья]|описании|подробност\\p{L}*|подробнее|детали|инф\\p{L}*|ссылка|"
+  + "смотри(?:те)?|чекай(?:те)?|пиши(?:те)?|лс|личк\\p{L}*|директ|интересно)$");
+// What a member asks when the ad would answer them.
+const AI_REQUEST = any(AI_NAME.source, `‹${AI_GOODS}›`, "‹(?:prices?|rates?|costs?|multipliers?|how much|цен\\p{L}*|поч[её]м|сколько|множител\\p{L}*)›");
+const OWN_BIO = any("‹(?:in|on|see|check|check out|visit) (?:my |our |the )?(?:bio|profile)›",
+  "‹(?:в|на|смотри|смотрите|чекай|чекайте) (?:мо[её]м |мой |нашем )?(?:био|профил[еь]|описании(?: профиля)?)›");
+// Any question but the ad's own "Interested?" is a member's, and so are "Don't message…" and "cheaper than Claude".
+const AI_TALK = re("(?<!‹(?:interested|интересно) ?)\\?|‹don['’]?t›(?! hesitate›)|‹than(?! official›)"
+  + `|‹(?:дешевле|быстрее|стабильнее|над[её]жнее) (?:${AI_NAME.source})`);
+// A pasted ad may carry no word but a reaction.
+const AI_REACTION = /[👎💩🤮💀😭🙃🚩👀😡🤬😒🗑]/u;
+// A link or handle is the ad's own only as a contact: "@admin" beside a pasted ad reports it.
+const AI_CONTACT = re("(?:https?://)?‹(?:t|wa)\\.me/\\S+|(?<=‹(?:me|us|dm|pm|contact|write|message|text|мне|лс|личк\\p{L}*|пиши(?:те)?) ?[:–—-]? ?)@[a-z0-9_]+", "giu");
+function aiApiResale(message: ModerationMessage, raw: string): boolean {
+  if (raw.length > AI_RESALE_LENGTH || GIG_LINE_TALK.test(raw) || AI_REACTION.test(raw)) return false;
+  // promoText drops these marks: the "×" sign, and the bullets and emoji between list entries.
+  // A latency aside ("~1s first token") goes too.
+  const text = promoText(raw.replace(/[×✕✖]\uFE0F?/gu, "x")
+    .replace(/[~≈]?\d{1,3}(?:[.,]\d{1,3})? ?m?s(?:ec(?:ond)?)? (?:first[\s-]+token|ttft|latency)|(?<!\p{L})low[\s\u2011-]+latency(?!\p{L})/giu, " ").replace(/[|•·▪►]|\p{Extended_Pictographic}/gu, " / "));
+  const entries = [...text.matchAll(AI_ENTRY)].map(({ 0: whole, index, groups }) => {
+    const named = AI_NAME.exec(groups!.label!);
+    // Words before the AI name are read with the rest of the text, and only a version or tier follows it ("Claude Opus 4.6", not
+    // "Claude dropped to"). A label with no known name ("CCM") is one word.
+    return { named: named !== null, start: index + (named?.index ?? 0), end: index + whole.length,
+      strange: groups!.label!.slice(named?.index ?? 0).split(" ").slice(1).some((word) => !named || !AI_TIER.test(word)), times: Number((groups!.a ?? groups!.b)!.replace(",", ".")) };
+  });
+  // The text before, between and after the entries. Entries stand apart by a mark, not by words alone.
+  const around = [...entries, undefined].map((entry, i) => text.slice(entries[i - 1]?.end ?? 0, entry?.start));
+  return entries.length > 1 && !entries.some((entry) => entry.strange) && entries.some((entry) => entry.named) && entries.some(({ times }) => times > 0 && times < 1)
+    && around.slice(1, -1).every((gap) => /[/,;.\n+–—-]/u.test(gap)) && AI_PITCH.test(text) && !AI_TALK.test(text)
+    && (OWN_BIO.test(text) || callsToDm(linkedText(message, raw, text)))
+    && around.every((part) => (part.replace(AI_CONTACT, " ").match(/@?[\p{L}\p{N}_'’]+/gu) ?? []).every((word) => AI_AD_WORD.test(word)))
+    && !answersRequest(message, (source) => AI_REQUEST.test(source));
+}
+
 export function promoPattern(message: ModerationMessage): PromoPattern | undefined {
   if (message.mediaOnly) return;
   if (botSummon(message)) return "bot_summon";
@@ -3651,6 +3705,7 @@ export function promoPattern(message: ModerationMessage): PromoPattern | undefin
   if (searchCodeBait(raw.replace(QUOTED, " "), text)) return "search_code_bait";
   if (vpnSearchShill(message, raw)) return "vpn_search_shill";
   if (channelTip(message, raw.replace(QUOTED, " "), text)) return "channel_tip";
+  if (aiApiResale(message, raw.replace(QUOTED, " "))) return "ai_api_resale";
   if (raw.length <= HOOK_LENGTH && mindsetHook(message, raw, promoText(raw.replace(QUOTED, " ").replace(/[^\S\n]*\p{Extended_Pictographic}[\p{Extended_Pictographic}\uFE0F\u200D]*\s*(?=\p{Lu})/gu, "\n")))) return "mindset_hook";
   if (ADDRESSED.test(text) || answersRequest(message, (source) => BOT_TOPIC.test(source))) return;
   for (const match of text.matchAll(TESTIMONIAL)) {
