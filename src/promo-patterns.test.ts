@@ -15,7 +15,7 @@ import { adultCorpusAds, adultCorpusKeeps, adultCorpusKnownMatches, adultCorpusK
 import { bookCopyArchiveAds, bookCopyArchiveControls, bookCopyArchiveIncident, bookCopyControls, bookCopyFamily, bookCopyIncident, bookCopyLongReview,
   bookCopyParaphrases, cryptoStashAds, cryptoStashControls, cryptoStashIncident } from "./fixtures/book-copy-offer";
 import { bookCorpusAds, bookCorpusKeeps, bookCorpusKnownMatches, bookCorpusKnownMisses } from "./fixtures/book-copy-corpus";
-import { profitTestimonialAnswer, profitTestimonialArrowAds, profitTestimonialControls, profitTestimonialEnglishGuardAds, profitTestimonialFamily,
+import { accountGrewAds, accountGrewAnswer, accountGrewBlocked, accountGrewControls, accountGrewIncident, accountGrewRequest, profitTestimonialAnswer, profitTestimonialArrowAds, profitTestimonialControls, profitTestimonialEnglishGuardAds, profitTestimonialFamily,
   profitTestimonialFrDeControls, profitTestimonialFrDeIncidents, profitTestimonialFrDeParaphrases, profitTestimonialFrDePointerAds,
   profitTestimonialFrDePointerControls, profitTestimonialFrDeReviewAds, profitTestimonialFrDeReviewControls, profitTestimonialIncident,
   profitTestimonialParaphrases, profitTestimonialRequest, profitTestimonialReviewAds } from "./fixtures/profit-testimonial";
@@ -423,6 +423,17 @@ test("profit testimonial controls never match: trading talk, warnings, victims, 
   expect(profitTestimonialControls.filter((text) => promoPattern(plain(text)) || promoPattern(plain(text, { isForwarded: true })))).toEqual([]);
 });
 
+test("#1973 a testimonial telling the author's account grew matches; own growth, victims, coin prices and answers stay", () => {
+  for (const patch of [{}, channelReply, { isForwarded: true }]) expect(promoPattern(plain(accountGrewIncident, patch))).toBe(profit);
+  for (const text of accountGrewAds) expect([text, promoPattern(plain(text))]).toEqual([text, profit]);
+  // The report's link may have been a hidden text link or a button.
+  const unlinked = accountGrewIncident.replace(/\nhttps.*/u, "");
+  expect(promoPattern(plain(unlinked, { embeddedLinks: ["https://t.me/+KateProfits"] }))).toBe(profit);
+  expect(promoPattern(plain(unlinked, { inlineButtons: [{ kind: "url", text: "Contact", url: "https://t.me/crystal_fx" }] }))).toBe(profit);
+  expect([...accountGrewControls, ...accountGrewBlocked].filter((text) => promoPattern(plain(text)) || promoPattern(plain(text, { isForwarded: true })))).toEqual([]);
+  expect(promoPattern(plain(accountGrewAnswer, memberReply(accountGrewRequest)))).toBeUndefined();
+});
+
 test.each([...profitTestimonialFrDeIncidents, ...profitTestimonialFrDeParaphrases, ...profitTestimonialFrDeReviewAds, ...profitTestimonialFrDePointerAds])(
   "#468 French or German profit testimonial matches: %s", (text) => {
     for (const patch of [{}, channelReply, { isForwarded: true }]) expect(promoPattern(plain(text, patch))).toBe(profit);
@@ -542,7 +553,7 @@ test("profit testimonial matching stays fast on 4,096-character adversarial inpu
   const inputs = ["turned my $500 to ".repeat(228), "€1 ".repeat(1366), "1 000 000 ".repeat(410), "i invested $1 and ".repeat(228),
     "made $9 from only only ".repeat(178), "my $1 " + "only ".repeat(800) + "$900", "contact him ".repeat(342), "t.me/+".repeat(683),
     "i turned my $500 into $38,600, " + "a ".repeat(2000) + "click the link t.me/+abc", "1".repeat(4096), "1.".repeat(2048),
-    "Mr. ".repeat(1024), "i invested $500 " + "x".repeat(4000) + " got $9000", "@aaaa\n".repeat(682),
+    "i invested $1 my account ".repeat(158), "i invested $1 " + "account has ".repeat(340) + "$9", "Mr. ".repeat(1024), "i invested $500 " + "x".repeat(4000) + " got $9000", "@aaaa\n".repeat(682),
     // #468: French and German.
     "ich nicht nicht 9.000 € mit 1 € ".repeat(128), "j'ai transformé 500 € en ".repeat(164), "Ich habe 500 € investiert und ".repeat(136),
     "aus 1 € wurden in 5 Tagen ".repeat(157), "M. ".repeat(1365), "mein Investment in einen Gewinn von 1 € ".repeat(102),

@@ -1340,7 +1340,23 @@ const OWNED = re("‹(?:my|our|мои|мой|моих|мою|моя|наши|с�
 const OWN_STAKE = re("‹(?:my|our|мои|моих|свои|своих|наши|наших)(?:\\s(?:only|just|initial|small|little|first|всего|лишь|только|первые|первых))?\\s?$");
 const BECAME_GAP = re("^\\s?(?:[\\p{L}'’]+\\s){0,2}?(?:became|become|turned into|grew (?:to|into)|grown (?:to|into)|is now|are now|now|превратил\\p{L}* в|стал[аио]?|выросл?\\p{L}* до|увеличил\\p{L}* до)\\s?$");
 const STAKED = re(`‹(?:invest(?:ed|ing)?|deposit(?:ed|ing)?|put in|put|started with|start with|staked|funded|вложил\\p{L}*|вложив|инвестировал\\p{L}*|внес\\p{L}*|внёс\\p{L}*|закинул\\p{L}*|пополнил\\p{L}*|начал\\p{L}* с|начинал\\p{L}* с)›${NEAR}`);
-const PAID_GAP = re("^.{0,80}?‹(?:got|get|gotten|received|receive|earned|earn|made|make|withdrew|withdraw|withdrawn|cashed out|profit(?:ed)?(?: of)?|returns? of|paid (?:me )?out|have|has|получил\\p{L}*|получаю|заработал\\p{L}*|вывел\\p{L}*|вывожу|снял\\p{L}*|забрал\\p{L}*|пришл\\p{L}*|стало|имею|у меня)›(?:\\s[\\p{L}'’]+){0,3}?\\s?$");
+// #1973: the author's account as the subject of the growth: "I started with an investment of $350, and within 5 days, my account had
+// grown to $3,600", "my balance grew to", "my account is now at". "My salary grew to" is no account, and "it" only grows: "I invested
+// in BTC at $16,000, it climbed to $100,000" and "it is now at $100,000" tell the coin's price.
+const ACCOUNT = "(?:account|balance|portfolio|investment|capital|deposit|wallet|money)(?:\\s(?:balance|value))?";
+const GREW_HAS = "(?:['’]s|\\s(?:has|had|have|already|now|quickly|slowly|steadily|rapidly|just)){0,3}";
+const ACCOUNT_GREW = `‹(?:${ACCOUNT}${GREW_HAS}\\s(?:(?:grew|grown|increased|risen|rose|climbed|jumped|skyrocketed|soared|gone up|went up|turned)\\s(?:in)?to|reached|hit)`
+  + `|it${GREW_HAS}\\s(?:grew|grown)\\s(?:in)?to`
+  + `|(?:my|our|the)\\s(?:[\\p{L}'’]+\\s)?${ACCOUNT}(?:['’]s|\\s(?:is|stands|sits))(?:\\s(?:now|already|currently|sitting)){0,2}\\s(?:at|worth|now))›`;
+const PAID_GAP = re(`^.{0,80}?(?:${ACCOUNT_GREW}|‹(?:got|get|gotten|received|receive|earned|earn|made|make|withdrew|withdraw|withdrawn|cashed out|profit(?:ed)?(?: of)?|returns? of|paid (?:me )?out|have|has|получил\\p{L}*|получаю|заработал\\p{L}*|вывел\\p{L}*|вывожу|снял\\p{L}*|забрал\\p{L}*|пришл\\p{L}*|стало|имею|у меня)›)(?:\\s[\\p{L}'’]+){0,3}?\\s?$`);
+// #1973: a balance the author can't take out is a victim's story, told in the claim's sentence or the next one: "…my account had grown
+// to $3,600, but I can't withdraw it", "…Then they froze the account", "…Now they want a tax before withdrawal".
+const BLOCKED_AFTER = re("‹(?:can['’]?t|cannot|couldn['’]?t|could not|unable to|not able to|(?:won|wouldn|didn|don|doesn)['’]?t let me)\\s(?:[\\p{L}'’]+\\s)?(?:withdraw|cash out|access|get (?:it|(?:my|the|any) (?:money|funds|profits?)) (?:out|back))›"
+  + "|‹(?:refused|denied|blocked|froze|locked|suspended|rejected|declined) (?:me›|(?:my|the) (?:\\p{L}+ )?(?:account|withdrawal|funds|money)s?›)"
+  + "|‹(?:account|withdrawal|funds|money|it)s? (?:(?:was|were|is|are|got|has|have|been|then|suddenly|now|still) ){1,3}(?:refused|denied|blocked|frozen|locked|suspended|rejected|declined|pending)›"
+  + "|‹(?:withdrawal|payout|money)s? (?:never|hasn['’]?t|didn['’]?t|did not|has not) (?:arriv|c[ao]me|go|went|show)\\p{L}*"
+  + "|(?<!‹(?:no|not|never|without|don['’]?t|didn['’]?t|doesn['’]?t)\\s(?:(?!(?:and|but|normal|ok|okay|right)›)[\\p{L}'’]+\\s){0,2})‹(?:want|demand|ask|need)\\p{L}* (?:[\\p{L}\\p{N}\\p{Sc}'’,.%]+ ){0,3}?(?:tax|fee|deposit)(?:es|s)? (?:before|for|to) (?:[\\p{L}'’]+ )?(?:withdraw|release|payout|unlock)"
+  + "|(?<!‹never\\s)‹(?:stopped (?:answering|replying|responding)|(?:vanished|disappeared)›|(?:it['’]?s |is |was )?all gone›|never paid|now silence)");
 const EARNED = re(`‹(?:earned|made|received|got|withdrew|cashed out|profit(?:ed)?(?: of)?|заработал\\p{L}*|получил\\p{L}*|вывел\\p{L}*|поднял\\p{L}*|сделал\\p{L}*)›${NEAR}`);
 const FROM_GAP = re("^\\s?(?:[\\p{L}'’]+\\s){0,3}?(?:from|with|off|out of|on|by investing|after investing|investing|depositing|с|со|из|вложив|имея|при вложении(?: в)?)(?:\\s(?:only|just|a|an|my|мои|моих|всего|лишь|только|initial|small|little|tiny))*\\s?$");
 const CLAIM_GUARD = re("‹(?:if|wish|hope|hoping|want(?:ed|s)? to|trying to|try to|promis\\p{L}*|claim\\p{L}*|says?|said|supposed\\p{L}*|allegedly|pretend\\p{L}*|если|бы|хоч\\p{L}*|хотел\\p{L}*|обеща\\p{L}*|якобы|говорил\\p{L}*|говорит|сказал\\p{L}*)›");
@@ -1406,7 +1422,7 @@ type Lexicon = {
 };
 const EN_RU: Lexicon = { first: firstPerson, negated, guard: CLAIM_GUARD, grown: GROWN, grownGap: GROWN_GAP, owned: OWNED,
   becameGap: BECAME_GAP, staked: STAKED, paidGap: PAID_GAP, earned: EARNED, fromGap: FROM_GAP, opensFrom: OPENS_FROM, priced: PRICED,
-  pricedAfter: PRICED_AFTER };
+  pricedAfter: PRICED_AFTER, blockedAfter: BLOCKED_AFTER };
 // Text is folded: "transformé" reads "transforme", "bénéfice" "benefice", "für" "fur".
 const FR_CAPITAL = "(?:capital|investissement|compte|portefeuille|solde|mise|depot|placement)s?";
 // A loss word after a negation is none: "sans aucune perte", "sans la moindre perte", "sans avoir perdu un centime", "nichts verloren", "ohne Verlust".
@@ -1562,7 +1578,7 @@ function claimsIn(lex: Lexicon, sentence: string, next: string, fallback: Langua
       || Boolean(lex.earnedAfter?.test(gap) || lex.paidLast && lex.fromGap.test(gap) && paidAfter()) && !lex.negated(sentence.slice(0, a.start), sentence));
     // A price on the stake's side is no stake; an ad's "…with zero fees" after the result is still an ad.
     return (grew || earned) && mine() && !lex.priced.test(stake()) && !lex.pricedAfter.test(tail)
-      && !lex.lostAfter?.test(tail.split(/[,;:.!?–—]/u)[0]!.slice(0, 40)) && !lex.blockedAfter?.test(tail.split(/[.!?]/u)[0]!)
+      && !lex.lostAfter?.test(tail.split(/[,;:.!?–—]/u)[0]!.slice(0, 40)) && !lex.blockedAfter?.test(tail.split(/[.!?]/u)[0]! + (lex === EN_RU ? ` ${next}` : ""))
       && !lex.lostBefore?.test(gap);
   }));
 }
@@ -1826,13 +1842,21 @@ const GAIN = any("‹(?:earn\\p{L}*|profit\\p{L}*|multipl\\p{L}*|приумно�
 const GAIN_FR_DE = any("‹(?:gagn\\p{L}*|benefice\\p{L}*|retir\\p{L}*|rendement\\p{L}*|revenus?›|retrait\\p{L}*|gewinn\\p{L}*|verdien\\p{L}*|verdient|rendite\\p{L}*|auszahlung\\p{L}*|ausgezahlt|abheb\\p{L}*|abgehoben|ertrag\\p{L}*|einkommen)");
 const TRADING = any("‹(?:trad(?:e|er|ers|ing)›|invest\\p{L}*|влож\\p{L}*|crypto\\p{L}*|bitcoin|btc›|forex|signals?›|broker\\p{L}*|mentor\\p{L}*|account manager|portfolio|profit\\p{L}*|трейд\\p{L}*|инвест\\p{L}*|крипт\\p{L}*|биткоин\\p{L}*|форекс|сигнал\\p{L}*|брокер\\p{L}*|ментор\\p{L}*|прибыл\\p{L}*|доход\\p{L}*|заработ\\p{L}*)");
 const TRADING_FR_DE = any("‹(?:courtier\\p{L}*|placement\\p{L}*|signaux›|krypto\\p{L}*|handel\\p{L}*|anleger\\p{L}*|trader\\p{L}*)");
+// #1973: the ad's own trust line ("Be careful who you invest with, Mrs. Crystal has been trustworthy and supportive") is no report,
+// unlike a bare "Be careful who you invest with". Only this rule reads past it, and only next to praise of the contact, told as still true.
+// "I thought she is honest", "She is a professional liar" and "supportive until you ask for a withdrawal" are no praise.
+const TRUST_LINE = re("‹be (?:(?:very|always|really|extra) )?careful (?:about |of |with )?whom? (?:you|u)(?:['’]re| are)? (?:invest|trad|trust|deal|work)(?:e|ing)?(?: with)?›", "giu");
+const TRUST_PRAISE = re("(?:^|[.!?\\n,;:–—-]\\s?|‹(?:and|but)\\s)(?:(?:sir|mr|mrs|ms|miss|madam)\\.? (?:\\p{L}+ ){1,2}|s?he )(?:is|has (?:always )?been|(?:has )?prove[dn] to be)(?: (?:very|so|really|truly|always|both|extremely|incredibly|a|an|the most)){0,2}"
+  + " (?:trustworthy|trusted|honest|reliable|genuine|legit|legitimate|supportive|professional|transparent)›(?!\\sand\\s\\p{L}+\\s(?:until|till|when|only)›)(?=\\s?(?:$|[.!,;\\n])|\\s(?:and|all|throughout|so far|to me|with me|since|trader|broker|manager|mentor|expert|account)›)");
+const MY_BALANCE = re("‹my balance›");
 function profitTestimonial(message: ModerationMessage, raw: string, text: string): boolean {
   // Cheap checks first: most messages carry no link.
   const linked = CONTACT_LINK.test(text) || (message.inlineButtons?.length ?? 0) > 0 || message.embeddedLinks.some((url) => LINKED_URL.test(url));
   if (!linked) return false;
   const words = text.replace(HANDLES, " ");
   const lang = language(words, "en");
-  if (!GAIN.test(words) && !TRADING.test(words) && (lang === "en" || !GAIN_FR_DE.test(words) && !TRADING_FR_DE.test(words))) return false;
+  // #1973: "my balance" is also a card's or a debt's, so it speaks of gains only next to a titled guru.
+  if (!GAIN.test(words) && !TRADING.test(words) && !(MY_BALANCE.test(words) && HONORIFIC.test(words)) && (lang === "en" || !GAIN_FR_DE.test(words) && !TRADING_FR_DE.test(words))) return false;
   const undenied = text.replace(DENIAL, " ");
   if (ADDRESS.test(text) || ADDRESSED.test(text) || VICTIM.test(undenied) || ABOUT_ADS.test(text) || /😂|🤣|😹/u.test(raw)
     || lang !== "en" && (VICTIM_FR_DE.test(undenied) || warnedLead(undenied) || ABOUT_ADS_FR_DE.test(text))) return false;
@@ -3682,7 +3706,11 @@ export function promoPattern(message: ModerationMessage): PromoPattern | undefin
   if (!raw || isAttributed(raw)) return;
   const text = promoText(raw.replace(QUOTED, " "));
   const undenied = text.replace(DENIAL, " ");
-  if (REPORT.test(undenied) || SEEN_AD.test(undenied) && !RECRUIT_CALL.test(undenied)) return;
+  const seenAd = SEEN_AD.test(undenied) && !RECRUIT_CALL.test(undenied);
+  if (REPORT.test(undenied) || seenAd) {
+    return !seenAd && TRUST_PRAISE.test(text) && !REPORT.test(undenied.replace(TRUST_LINE, " ")) && profitTestimonial(message, raw.replace(QUOTED, " "), text)
+      ? "profit_testimonial" : undefined;
+  }
   if (chatMovedLure(message)) return "chat_moved_lure";
   const cjk = cjkJob(message);
   if (cjk) return cjk === "ad" ? "cjk_job_spam" : "cjk_job_mention";

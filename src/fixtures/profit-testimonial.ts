@@ -785,3 +785,67 @@ export const profitTestimonialFrDePointerControls = [
   "J'ai investi 500 € et j'ai obtenu 9 000 € en trading. J'ai contacté @dupont_fx pour retirer, aucune réponse",
   "J'ai investi 500 € et j'ai obtenu 9 000 € en trading. J'ai contacté le support @plateforme_aide",
 ];
+
+// #1973: a binary-options testimonial Jev kept in a group on 2026-12-29. The report quotes the claim and the call; the opener, the trust
+// line and the link are SYNTHETIC. The result is told of the author's account ("my account had grown to"), not of a payout.
+export const accountGrewIncident = "I'm not here to impress or mislead anyone, I'm just keeping the promise I made to Mrs. Crystal. I started with an investment of $350, and within 5 days, my account had grown to $3,600. I never knew binary options trading could be this profitable. Be careful who you invest with, Mrs. Crystal has been trustworthy and supportive all the way. you can contact her using the link below:\nhttps://t.me/+aB3dE5fG7hJ9kL1m";
+export const accountGrewAds = [
+  "I started with $300 and in one week my account grew to $4,200 trading forex. Contact Mrs. Crystal @crystal_fx_trades",
+  "I invested $500 with Mr. Harold and my balance has grown to $6,100 in 6 days. Message him on WhatsApp +1 415 555 0134",
+  "I deposited $200, three days later it had grown to $2,900 trading binary options, all thanks to Miss Laura. Reach out to her t.me/+LauraTrades",
+  "I started with just $400 and my account is now at $5,500 after 4 days of binary trading. Text her @laura_binary_fx",
+  "I put $250 into her trading plan and my portfolio is now worth $3,100. Click the link below, Mrs. Laura replies fast 👇 t.me/+LauraTrades",
+  "I invested $350 and in 5 days my trading account had reached $3,600. Contact her @crystal_fx_trades",
+  "I started with $350 and within 5 days my balance has grown to $3,600. Contact Mrs. Crystal @crystal_fx_trades",
+  "I put in $350 with Mrs. Crystal and in a week it’s grown to $3,600 trading. Contact her @crystal_fx_trades",
+  // A denied fee or silence is a boast, not a blocked balance.
+  "I invested $500 and received $9,000, they never ask for any fee before withdrawal. Contact Mr. Harold @harold_fx",
+  "I invested $500 and got $9,000 in 3 days. She never stopped responding to my messages. Contact Mrs. Kate @kate_fx",
+  "Be extra careful who you're investing with, Mrs. Crystal has always been honest and supportive. I started with $350 and my account hit $3,600 in 5 days. Contact her @crystal_fx_trades",
+];
+export const accountGrewControls = [
+  // "Be careful who you invest with" is a warning unless the message praises the contact, and any other report word still holds.
+  "Be careful who you invest with: I started with $350 and my account had grown to $3,600, contact her @crystal_fx_trades",
+  "Be careful who you invest with. I started with $350, my account had grown to $3,600, and Mrs. Crystal is not trustworthy. Contact her and see @crystal_fx_trades",
+  "Be careful who you invest with, this is a scam: I started with $350, my account had grown to $3,600, Mrs. Crystal is trustworthy, contact her @crystal_fx_trades",
+  // A member's own long-term growth with no contact call.
+  "I started with an investment of $3,000 in 2016 and by last year my portfolio had grown to $11,000. Patience beats gurus.",
+  "I started with $3,000 in an index fund in 2016 and my account has grown to $11,000. My notes 👇 t.me/my_index_notes",
+  "I invested $1,000 in VOO in 2015, my balance is now at $3,900. Wrote about it here t.me/my_invest_notes",
+  // Warnings and victims.
+  "Scam alert: 'I started with an investment of $350, and within 5 days, my account had grown to $3,600', contact her t.me/+abcdefgh",
+  "Beware of this ad: I started with $350 and my account had grown to $3,600, contact her @crystal_fx_trades",
+  "I deposited $350 with this broker and my account had grown to $3,600, but I can't withdraw a cent. Message me if it happened to you @mike_k",
+  "I deposited $350 with this broker and in a week my account grew to $3,600. Then they froze my account. DM me if it happened to you @mike_k",
+  // The subject is no account, or the amount is a coin's price.
+  "I started with $900 a month at a trading firm and my salary grew to $2,500. DM me for a referral @anna_hr",
+  "I put $500 into BTC in 2015 and it is now at $100,000 per coin, investing pays. DM me @btc_mike",
+  "I started with $500, had to deposit $2,000 more for the trading course. DM me @mike_k",
+  "I invested in BTC at $16,000, it climbed to $100,000. Anyone wants to talk crypto, message me @btc_mike",
+  "I started with $25 per lesson and it went up to $60, invest in your English! DM me @teacher_anna",
+  "I put $500 on the card for a crypto course and my debt had grown to $5,000. DM me if you need to talk @mike_k",
+  "I invested $2,000 in this camera kit, had $4,500 worth of lenses, selling everything for $1,500. DM me @photo_mike",
+  "Selling game account: I invested $300, account is worth $900, asking $400. DM me @gamer_mike",
+  // Praise the author once believed, or that is undercut, keeps the warning, and so does an ad someone saw.
+  "Be careful who you invest with. I put $350 with Mrs. Crystal because she is so trustworthy, my account had grown to $3,600, nothing came back. Message me if you know her @mike_k",
+  "Be careful who you trust. I thought she is honest, I invested $350, my account had grown to $3,600, nothing came back. Message me @mike_k",
+  "Be careful who you invest with. She is a professional liar: I invested $350, my account had grown to $3,600. Contact her and you lose it too @crystal_fx",
+  "Be careful who you invest with. Mrs. Crystal is supportive until you ask for a withdrawal. I invested $350, my account had grown to $3,600. Message me if you know her @mike_k",
+  "Be careful who you invest with. Mrs. Crystal is trustworthy only on paper. I invested $350, my account had grown to $3,600 and nothing came back. Message me if you know her @mike_k",
+  // A card's or a debt's balance.
+  "I put $500 on the credit card and my balance has grown to $1,200, struggling. If anyone dealt with it, message me @anna_k",
+  "Видела объявление. Mrs. Crystal is trustworthy, be careful who you invest with. I invested $350, my account had grown to $3,600. Contact her @crystal_fx",
+  "Be careful who you invest with. Mrs. Crystal is trustworthy, they write. “I invested $350, my account had grown to $3,600. Contact her” @crystal_fx",
+  // No gain, a wish and a question.
+  "I invested $5,000 and my account has grown to $5,900 trading. DM me @mike_k",
+  "I started with $350, I wish my account had grown to $3,600 trading. DM me @mike_k",
+  "Is it real that she started with $350 and my account can be at $3,600 with trading? Contact her? @crystal_fx_trades",
+];
+export const accountGrewRequest = "What are your results with trading?";
+export const accountGrewAnswer = "I started with $1,000 and my account has grown to $2,600 in two years, DM me if you want details @mike_k";
+// A balance that never came out, after the same claim: "I deposited $350 with a broker and my account had grown to $3,600…".
+export const accountGrewBlocked = [". Then they froze the account.", ". Then they blocked me.", ". My account is now frozen.", ". I can't get my money out.",
+  ". My withdrawal is still pending after 3 weeks.", " but the withdrawal never arrived.", " and support stopped answering.", ". Now they want a tax before withdrawal.",
+  ". My account was suspended.", " but they denied my withdrawal.", ", then she vanished.", ". They never paid.", ". Then she asked for a $500 fee to release it.",
+  ". Support does not answer and wants a fee before withdrawal.", ". It is not normal to ask for a fee before withdrawal."]
+  .map((end) => `I deposited $350 with a broker and my account had grown to $3,600${end} DM me if it happened to you @mike_k`);
